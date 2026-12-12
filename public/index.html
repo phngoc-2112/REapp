@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Khung Studio • Dựng video từ mẫu</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="1" width="30" height="30" rx="9" fill="#aaf2ce" />
+          <path d="M8 8h7v7l-7 4zm9 0h7v6l-7 5zM8 22l7-4v6H8zm9 0 7-5v7h-7z" fill="#111716" /></svg
+        >Khung <span>Studio</span>
+      </div>
+      <form id="source">
+        <label class="linkbox"
+          ><i data-i="link"></i
+          ><input
+            type="url"
+            id="url"
+            placeholder="Dán liên kết mẫu CapCut"
+            aria-label="Liên kết mẫu CapCut"
+            required /><button type="button" id="clear" title="Xóa liên kết">
+            <i data-i="x"></i></button></label
+        ><button class="light" id="analyze"><i data-i="scan"></i>Phân tích</button>
+      </form>
+      <button id="export" class="primary" disabled><i data-i="download"></i>Xuất MP4</button>
+    </header>
+    <div id="notice" role="status" hidden></div>
+    <div id="start">
+      <div class="splash">
+        <div class="badgeicon"><i data-i="scan"></i></div>
+        <h1 id="welcome">Dựng video từ mẫu CapCut</h1>
+        <p id="loadingText">Dán link công khai ở trên để nhận diện bố cục và thay ảnh của bạn.</p>
+        <button id="example" class="primary">Thử mẫu 5 pics <i data-i="arrow"></i></button>
+      </div>
+    </div>
+    <main hidden id="editor">
+      <aside class="library">
+        <div class="row">
+          <h2>Ảnh của bạn</h2>
+          <span id="counter" class="pill"></span>
+        </div>
+        <button id="add" class="drop">
+          <i data-i="upload"></i><strong>Thêm ảnh</strong><small>Chọn nhiều ảnh hoặc thả vào đây</small>
+        </button>
+        <input
+          type="file"
+          multiple
+          id="files"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/bmp"
+          hidden
+        />
+        <div class="cap row">
+          VỊ TRÍ ẢNH<button id="resetPhotos" class="text" title="Bỏ ảnh của bạn">Xóa ảnh</button>
+        </div>
+        <div id="slots"></div>
+        <p class="hint" id="replaceHint"></p>
+      </aside>
+      <section class="work">
+        <div class="row titlebar">
+          <div class="name">
+            <h2 id="title"></h2>
+            <small id="author"></small>
+          </div>
+          <div class="row mini"><span id="ratio"></span><span id="duration"></span></div>
+        </div>
+        <div id="stage">
+          <div id="surface">
+            <canvas id="preview" width="720" height="1280" aria-label="Bản dựng, kéo để căn ảnh"></canvas>
+            <div id="numbers"></div>
+          </div>
+        </div>
+        <div class="previewtools">
+          <button class="text" id="compare"><i data-i="eye"></i><span>Xem mẫu gốc</span></button
+          ><span class="dot"></span
+          ><button class="text" id="markers"><i data-i="grid"></i><span>Ẩn số ảnh</span></button>
+        </div>
+        <div class="transport">
+          <button id="play" title="Phát hoặc tạm dừng"><i data-i="play"></i></button><span id="now"></span
+          ><input type="range" min="0" value="0" step=".01" id="seek" aria-label="Vị trí phát" /><span
+            id="total"
+          ></span>
+        </div>
+      </section>
+      <aside class="props">
+        <h2>Tùy chỉnh</h2>
+        <section>
+          <h3><i data-i="grid"></i>Bố cục</h3>
+          <select id="mode" aria-label="Kiểu bố cục"></select>
+          <div id="lineTools" hidden>
+            <div class="row">
+              <label for="line">Đường chia</label
+              ><select id="line"></select
+              ><button id="lineReset" class="text" title="Khôi phục đường chia này">
+                <i data-i="reset"></i>
+              </button>
+            </div>
+            <label class="slider"
+              >Vị trí<input id="offset" type="range" min="-40" max="40" step=".2" value="0"
+            /></label>
+            <label class="slider"
+              >Độ nghiêng<input id="angle" type="range" min="-50" max="50" step=".2" value="0"
+            /></label>
+          </div>
+          <div class="row" id="timing">
+            <label for="end">Kết thúc (giây)</label><input type="number" id="end" step=".01" min=".05" />
+          </div>
+          <p class="hint" id="confidence"></p>
+        </section>
+        <section>
+          <div class="row">
+            <h3><i data-i="photo"></i><span id="selected"></span></h3>
+            <button class="text" id="recenter" title="Đặt lại vị trí ảnh"><i data-i="reset"></i></button>
+          </div>
+          <div class="row"><label for="zoom">Thu phóng</label><output id="scale">100%</output></div>
+          <input type="range" id="zoom" min="100" max="320" value="100" />
+          <p class="hint">Kéo trực tiếp trên ảnh để căn vị trí.</p>
+        </section>
+        <section>
+          <h3><i data-i="type"></i>Chữ trên video</h3>
+          <textarea id="caption" maxlength="160" rows="2" placeholder="Nhập nội dung của bạn…"></textarea>
+          <div id="fonts" hidden>
+            <div class="row">
+              <select id="family" aria-label="Phông chữ">
+                <option value="Georgia">Georgia</option>
+                <option value="Arial">Arial</option>
+                <option value="Verdana">Verdana</option></select
+              ><input id="color" type="color" value="#ffffff" aria-label="Màu chữ" />
+            </div>
+            <label class="slider"
+              >Cỡ chữ<input type="range" id="fontSize" min="2" max="18" value="8" step=".5"
+            /></label>
+            <small>Kéo chữ trên khung để di chuyển.</small>
+          </div>
+        </section>
+        <section>
+          <h3><i data-i="music"></i>Nhạc nền</h3>
+          <input type="file" accept="audio/*" id="song" hidden />
+          <div class="row">
+            <button id="audio" class="light"><i data-i="plus"></i><span>Chọn tệp nhạc</span></button
+            ><button id="removeSong" hidden title="Bỏ nhạc"><i data-i="x"></i></button>
+          </div>
+        </section>
+        <section class="privacy">
+          <i data-i="lock"></i><small>Ảnh và nhạc được xử lý trên máy bạn.</small>
+        </section>
+      </aside>
+    </main>
+    <dialog id="confirm">
+      <h2>Đổi sang mẫu khác?</h2>
+      <p>Ảnh, chữ và nhạc trong bản dựng hiện tại sẽ được bỏ khi tải thành công mẫu mới.</p>
+      <form method="dialog" class="row">
+        <button class="light" value="cancel">Giữ bản dựng</button
+        ><button class="primary" value="ok">Đổi mẫu</button>
+      </form>
+    </dialog>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
