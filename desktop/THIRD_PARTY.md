@@ -15,4 +15,3 @@ Bản thử nghiệm dành cho máy cá nhân Windows x64. Trước khi phân ph
 | Tài liệu tham khảo | [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/), [librosa beat tracking](https://github.com/librosa/librosa/blob/main/librosa/beat.py), [TikTok Display API](https://developers.tiktok.com/doc/display-api-overview/), [Gemini image input](https://ai.google.dev/gemini-api/docs/image-understanding) |
 
 Không đóng gói video tham chiếu của người dùng, nhạc mẫu, API key, model AI tải ngoài hoặc dữ liệu project trong tệp ZIP.
-

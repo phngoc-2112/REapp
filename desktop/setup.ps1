@@ -9,4 +9,3 @@ if ($LASTEXITCODE) { throw 'npm ci failed' }
 node setup.mjs
 if ($LASTEXITCODE) { throw 'Runtime setup failed' }
 & .\build.ps1
-

@@ -21,4 +21,3 @@ $json=Get-Item -LiteralPath "$app\Verification\verified.json"
 $result=Get-Content $json.FullName -Raw | ConvertFrom-Json
 if($proc.ExitCode -ne 0 -or $json.LastWriteTime -lt $before -or $result.failure -or $result.count -ne 5 -or $result.reference -le 0 -or $result.result -le 0 -or $result.played -le 0){throw "Editor verification failed: $($result.failure)"}
 Write-Host "Desktop render and playback passed."
-

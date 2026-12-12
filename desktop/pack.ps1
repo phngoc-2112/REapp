@@ -29,4 +29,3 @@ Copy-Item -LiteralPath $temp -Destination $release -Force
 Remove-Item -LiteralPath $temp
 Get-Item -LiteralPath $release | Select-Object FullName,Length
 Get-FileHash -LiteralPath $release -Algorithm SHA256 | Format-List
-
