@@ -1,0 +1,15 @@
+{
+  "language": "vi",
+  "limit": 2048,
+  "maxPasses": 2,
+  "Projects": "D:\\REEDIT-Data\\Projects",
+  "Cache": "D:\\REEDIT-Data\\Cache",
+  "Temp": "D:\\REEDIT-Data\\Temp",
+  "Exports": "D:\\REEDIT-Data\\Exports",
+  "Models": "D:\\REEDIT-Data\\Models",
+  "profiles": [],
+  "active": "",
+  "calls": 0,
+  "tokens": 0,
+  "cost": 0
+}
