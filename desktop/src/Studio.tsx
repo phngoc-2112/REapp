@@ -1,6 +1,24 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api, cache, check, uid, pick, nameOf, watch, Progress } from './bridge';
-import { Doc, Item, Clip, T, build, defaults, duration, clock, nice, preset, snap, style } from './editor';
+import {
+  Doc,
+  Item,
+  Clip,
+  T,
+  build,
+  defaults,
+  duration,
+  clock,
+  nice,
+  preset,
+  snap,
+  style,
+  measuredStyle,
+  assignMedia,
+  recoverLayout,
+  ready,
+} from './editor';
+import { LayoutPicker } from './LayoutPicker';
 import { Timeline } from './Timeline';
 import { CropEditor } from './CropEditor';
 import { TitleEditor, TitleFields } from './TitleEditor';
@@ -130,7 +148,8 @@ export function Studio() {
     ['queue', ListVideo, t('Hàng đợi', 'Queue')],
   ];
   const c = doc?.clips[index],
-    complete = !!doc && doc.clips.every((s) => s.src && doc.library.some((m) => m.hash === s.src));
+    complete = !!doc && ready(doc),
+    collage = !!doc && doc.clips.length > 1 && doc.clips.every((s) => s.poly && s.start === 0);
   const photos = new Set(doc?.library.filter((m) => m.photo).map((m) => m.hash));
   const canCrop = (clip: Clip) => !clip.locked && photos.has(clip.src);
   const cropIndex = c && canCrop(c) ? index : (doc?.clips.findIndex(canCrop) ?? -1);
@@ -147,7 +166,7 @@ export function Studio() {
   }
   function changeAndRender(next: Doc, frameTime: number) {
     change(next);
-    if (complete)
+    if (ready(next))
       run(async () => {
         setStill(await api('still', { doc: next, time: frameTime }));
       });
@@ -327,12 +346,15 @@ export function Studio() {
     const ref = await api('reference', { path, link: url });
     if (hybrid && doc) {
       const clips = doc.clips.map((c, i) => {
+        if (c.locked) return c;
         const s = ref.scenes[i % ref.scenes.length];
+        const measured = measuredStyle(s, c.duration, c.fx.length);
         return {
           ...c,
+          ...(measured.useKeys && !c.useKeys ? measured : {}),
           color: s.color,
           grade: 0.52,
-          fx: [...c.fx, ...s.signals.map((e: Item) => preset(e.id, c.duration, e))],
+          fx: [...c.fx, ...measured.fx],
         };
       });
       change({
@@ -348,6 +370,14 @@ export function Studio() {
     }
     const d = build(ref);
     reset(d);
+    if (ref.scenes.some((s: Item) => s.signals?.length || s.movement?.length)) {
+      say(
+        t(
+          'Đã áp dụng hiệu ứng ước tính. Xem từng cảnh trong Phân tích.',
+          'Estimated effects applied. See Analysis for details.',
+        ),
+      );
+    }
     await save(d);
   }
   async function loadProject(kind: string, key: string) {
@@ -373,11 +403,45 @@ export function Studio() {
     if (!doc || !c || c.locked) return;
     change({ ...doc, clips: doc.clips.map((x, i) => (i === index ? { ...x, ...patch } : x)) });
   }
+  async function replaceSlot(i: number, media?: Item, paths?: string[]) {
+    if (!doc || !doc.clips[i] || doc.clips[i].locked) return;
+    stop();
+    select(i);
+    setView('media');
+    let items: Item[] = media ? [media] : [];
+    if (!media) {
+      const files = paths || (await pick('media'));
+      if (!files.length) return;
+      items = await api('media', { paths: files });
+    }
+    if (!items.length) return;
+    const next = assignMedia(doc, items, i);
+    const clip = next.clips[i];
+    const end = Math.min(clip.start + clip.duration, doc.ref.layout?.end ?? Infinity);
+    const when = time >= clip.start && time < end ? time : clip.start;
+    seek(when);
+    change(next);
+    if (ready(next)) setStill(await api('still', { doc: next, time: when }));
+    if (items.length > 1)
+      say(
+        t(
+          'Đã đặt ảnh đầu tiên vào ô. Các ảnh khác nằm trong Media.',
+          'First item placed. The others are in Media.',
+        ),
+      );
+  }
   async function addMedia(paths?: string[], quick = false) {
     if (!doc) return;
     const items = paths || (await pick('media'));
     if (!items.length) return;
     const list: Item[] = await api('media', { paths: items });
+    if (collage) {
+      const next = assignMedia(doc, list, list.length === 1 ? index : undefined);
+      change(next);
+      setView('media');
+      if (ready(next)) setStill(await api('still', { doc: next, time }));
+      return;
+    }
     let d = {
       ...doc,
       library: [...doc.library, ...list.filter((m) => !doc.library.some((i) => i.hash === m.hash))],
@@ -514,12 +578,14 @@ export function Studio() {
   async function drop(e: React.DragEvent) {
     e.preventDefault();
     if (!e.dataTransfer.files.length || modal) return;
+    const target = (e.target as Element).closest('[data-slot]')?.getAttribute('data-slot');
     const paths: string[] = await api('drop', {}, Array.from(e.dataTransfer.files));
     if (!paths.length) return;
     if (paths[0].toLowerCase().endsWith('.json')) {
       const v = await api('importDraft', { path: paths[0] });
       reset({ ...v, id: uid(), output: defaults() }, 'analysis');
-    } else if (doc) await addMedia(paths);
+    } else if (doc && collage && target != null) await replaceSlot(+target, undefined, paths);
+    else if (doc) await addMedia(paths);
     else await importRef(paths[0]);
   }
   const list = (kind: string) => (
@@ -559,6 +625,39 @@ export function Studio() {
   const section = () => {
     if (!doc) return null;
     const a = doc.ref;
+    const gallery = () => (
+      <>
+        <p className="hint">
+          {collage
+            ? t('Chọn ảnh bên dưới cho ô ', 'Choose an item below for slot ') + (index + 1)
+            : t(
+                'Chọn clip trên timeline, rồi chọn ảnh để thay.',
+                'Select a timeline clip, then click media to replace it.',
+              )}
+        </p>
+        <div className="mediaGrid">
+          {doc.library.map((m) => (
+            <button
+              key={m.hash}
+              title={m.path}
+              className={c?.src === m.hash ? 'selected' : ''}
+              disabled={c?.locked}
+              onClick={() =>
+                collage
+                  ? run(() => replaceSlot(index, m))
+                  : updateClip({ src: m.hash, offset: 0, track: true })
+              }
+            >
+              <img src={cache(m.thumb)} />
+              <span>{m.name}</span>
+              <small>
+                {m.photo ? m.w + '×' + m.h : m.duration.toFixed(1) + 's'} {m.face ? '· Face' : ''}
+              </small>
+            </button>
+          ))}
+        </div>
+      </>
+    );
     switch (view) {
       case 'projects':
         return (
@@ -581,11 +680,76 @@ export function Studio() {
       case 'media':
         return (
           <>
-            <button className="dropzone" onClick={() => run(() => addMedia())}>
+            {doc.ref.layout && !doc.backdrop && (
+              <button
+                className="wide lime"
+                onClick={() =>
+                  run(async () => {
+                    const copy = recoverLayout(doc);
+                    await save(copy);
+                    reset(copy);
+                  })
+                }
+              >
+                <Layers3 />
+                {t('Khôi phục bố cục trên bản sao', 'Restore layout in a copy')}
+              </button>
+            )}
+            {collage && (
+              <>
+                <div className="slotList">
+                  {doc.clips.map((clip, i) => (
+                    <button key={clip.id} data-slot={i} aria-pressed={index === i} onClick={() => choose(i)}>
+                      {clip.locked ? <Lock /> : clip.src ? <Check /> : <Plus />}
+                      {t('Ô', 'Slot')} {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  className="wide lime"
+                  disabled={!c || c.locked}
+                  onClick={() => run(() => replaceSlot(index))}
+                >
+                  <ImagePlus />
+                  {t('Chọn ảnh cho ô ', 'Choose media for slot ')}
+                  {index + 1}
+                </button>
+                {doc.backdrop && c?.src && (
+                  <button
+                    className="wide"
+                    disabled={c.locked}
+                    onClick={() => {
+                      const clips = doc.clips.map((clip, i) => (i === index ? { ...clip, src: '' } : clip));
+                      changeAndRender({ ...doc, clips }, time);
+                    }}
+                  >
+                    <RotateCcw />
+                    {t('Trả ô này về ảnh gốc', 'Restore original photo')}
+                  </button>
+                )}
+                <p className="hint">
+                  {doc.backdrop
+                    ? t(
+                        'Bấm vào từng ô trên mẫu để thay ảnh. Ô chưa thay sẽ giữ ảnh gốc.',
+                        'Click a slot to replace its photo. Untouched slots keep the original.',
+                      )
+                    : t(
+                        'Bấm từng ô để chọn ảnh hoặc chọn số ô rồi bấm ảnh trong Media.',
+                        'Click a slot to choose a file or select its number and click an item in Media.',
+                      )}
+                </p>
+              </>
+            )}
+            <button className={collage ? 'wide' : 'dropzone'} onClick={() => run(() => addMedia())}>
               <ImagePlus />
-              <b>{t('Thêm ảnh & video', 'Add photos & videos')}</b>
-              <small>{t('Thả file để tự ghép', 'Drop files to auto-match')}</small>
+              <b>
+                {collage
+                  ? t('Thêm nhiều ảnh', 'Add multiple photos')
+                  : t('Thêm ảnh & video', 'Add photos & videos')}
+              </b>
+              {!collage && <small>{t('Thả file để tự ghép', 'Drop files to auto-match')}</small>}
             </button>
+            {collage && doc.library.length > 0 && gallery()}
             <Toggle label={t('Ưu tiên đoạn rõ nét', 'Prefer sharp sections')} value={avoid} set={setAvoid} />
             {doc.ref.path && (
               <button
@@ -677,29 +841,7 @@ export function Studio() {
                 Remix
               </button>
             </div>
-            <p className="hint">
-              {t(
-                'Chọn clip trên timeline, rồi chọn ảnh để thay.',
-                'Select a timeline clip, then click media to replace it.',
-              )}
-            </p>
-            <div className="mediaGrid">
-              {doc.library.map((m) => (
-                <button
-                  key={m.hash}
-                  title={m.path}
-                  className={c?.src === m.hash ? 'selected' : ''}
-                  disabled={c?.locked}
-                  onClick={() => updateClip({ src: m.hash, offset: 0, track: true })}
-                >
-                  <img src={cache(m.thumb)} />
-                  <span>{m.name}</span>
-                  <small>
-                    {m.photo ? m.w + '×' + m.h : m.duration.toFixed(1) + 's'} {m.face ? '· Face' : ''}
-                  </small>
-                </button>
-              ))}
-            </div>
+            {!collage && gallery()}
             <button className="wide" onClick={() => run(() => importRef('', '', true))}>
               <Layers3 />
               Hybrid Style
@@ -830,6 +972,47 @@ export function Studio() {
               <p>{t('Dùng lưới ước tính do đường chia chưa rõ.', 'Uncertain seams. Using a grid.')}</p>
             )}
             {a.version && <p>CapCut · {a.version}</p>}
+            {a.scenes.length > 0 && <h3>{t('Hiệu ứng từ video mẫu', 'Reference effects')}</h3>}
+            {a.scenes.map((s: Item, i: number) => {
+              const labels: Record<string, string> = {
+                mono: t('Đen trắng', 'Monochrome'),
+                gaussian: t('Làm mờ', 'Blur'),
+                black: t('Chớp tối', 'Dark pulse'),
+                flash: t('Chớp sáng', 'Flash'),
+                zoom: t('Thu phóng', 'Zoom'),
+                rotation: t('Xoay', 'Rotation'),
+                pan: t('Dịch chuyển', 'Pan'),
+                fade: t('Mờ dần', 'Fade'),
+              };
+              const ids = new Set<string>([
+                ...(s.movement || []),
+                ...(s.signals || []).map((f: Item) => f.id),
+              ]);
+              if (s.transition === 'fade') ids.add('fade');
+              return (
+                <div className="metricCard" key={i}>
+                  <button
+                    className="scene"
+                    onClick={() => {
+                      stop();
+                      seek(s.start);
+                      const j = doc.clips.findIndex(
+                        (c) => c.start <= s.start && c.start + c.duration > s.start + 0.0001,
+                      );
+                      if (j >= 0) select(j);
+                    }}
+                  >
+                    <i style={{ background: 'rgb(' + [...s.color].reverse().join(',') + ')' }} />
+                    {t('Cảnh', 'Scene')} {i + 1} · {clock(s.start)}
+                    <small>{s.duration.toFixed(2)}s</small>
+                  </button>
+                  <p>
+                    {Array.from(ids, (id) => labels[id] || nice(id)).join(' · ') ||
+                      t('Chưa nhận diện được hiệu ứng', 'No effect detected')}
+                  </p>
+                </div>
+              );
+            })}
             {a.warnings?.map((v: string) => (
               <p key={v}>⚠ {v}</p>
             ))}
@@ -861,12 +1044,6 @@ export function Studio() {
                 <p>Δ Cut · {s.timingMs == null ? '—' : s.timingMs + ' ms'}</p>
                 <p>Δ Time · {s.durationMs} ms</p>
               </div>
-            ))}
-            {a.scenes.map((s: Item, i: number) => (
-              <button key={i} className="scene" onClick={() => seek(s.start)}>
-                <i style={{ background: 'rgb(' + [...s.color].reverse().join(',') + ')' }} />
-                {clock(s.start)} · {s.duration.toFixed(2)}s<small>{s.signals.length} FX</small>
-              </button>
             ))}
           </>
         );
@@ -1077,8 +1254,8 @@ export function Studio() {
                 value={link}
                 onChange={(e) => setLink(e.target.value)}
                 placeholder={t(
-                  'Dán link CapCut công khai hoặc link tệp video được cấp phép',
-                  'Paste a public CapCut or authorized video file URL',
+                  'Dán link TikTok, mẫu CapCut công khai hoặc link video',
+                  'Paste a public TikTok, CapCut template or video file URL',
                 )}
               />
               <button disabled={!link.trim()}>
@@ -1088,8 +1265,8 @@ export function Studio() {
             </form>
             <p className="under">
               {t(
-                'TikTok, Reels · Dùng tệp do nền tảng cho phép tải nếu liên kết không cung cấp video trực tiếp.',
-                'TikTok, Reels · Use an authorized download if a page cannot provide the video directly.',
+                'Nếu trang yêu cầu đăng nhập hoặc chặn tải, hãy chọn tệp MP4 bạn được phép sử dụng.',
+                'If the page requires sign-in or blocks downloads, select an authorized MP4.',
               )}
             </p>
             <div className="homegrid">
@@ -1226,7 +1403,7 @@ export function Studio() {
                       />
                     ) : still ? (
                       <img src={'data:image/jpeg;base64,' + still} />
-                    ) : (
+                    ) : collage ? null : (
                       <div className="frameEmpty">
                         <button
                           onClick={() => run(() => (complete ? preview(doc) : addMedia(undefined, true)))}
@@ -1241,7 +1418,22 @@ export function Studio() {
                         </button>
                       </div>
                     )}
-                    <span>{still && !doc.preview ? t('Khung hình', 'Still') : 'Result'}</span>
+                    {collage && (!playing || (!doc.preview && !still)) && (
+                      <LayoutPicker
+                        doc={doc}
+                        selected={index}
+                        pick={(i) => run(() => replaceSlot(i))}
+                        overlay={!!(doc.preview || still)}
+                        t={t}
+                      />
+                    )}
+                    <span>
+                      {still && !doc.preview
+                        ? t('Khung hình', 'Still')
+                        : collage && !doc.preview
+                          ? t('Chọn từng ô', 'Pick a slot')
+                          : 'Result'}
+                    </span>
                   </section>
                 </div>
                 <div className="controls">

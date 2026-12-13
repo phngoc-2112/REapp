@@ -5,14 +5,28 @@ Bản desktop cá nhân 0.1 chạy từ **REEDIT AI.exe**. Đây là bản thử
 ## Mở và sử dụng
 
 1. Nếu đã có thư mục REEDIT-AI trên máy này, mở trực tiếp tệp EXE bên trong. Nếu dùng ZIP, giải nén toàn bộ ra một thư mục có quyền ghi trên ổ D. Không chạy ngay trong cửa sổ ZIP. Bản này chưa ký số. Máy cần Windows 10/11 x64, .NET Framework 4.8, Microsoft Visual C++ Redistributable x64 và Edge WebView2 Runtime.
-2. Chọn **Chọn video** để mở MP4, MOV, MKV, AVI hoặc WebM, hoặc dán link mẫu CapCut công khai. Có thể thả tệp vào cửa sổ. Tệp nằm trên máy không cần mạng. Với TikTok và Instagram, dùng tệp đã tải hoặc xuất theo phương thức được nền tảng cho phép. Máy chủ CDN được hỗ trợ có thể cung cấp URL video trực tiếp. Link trang chia sẻ không luôn có tệp tải được.
-3. Chờ phân tích. **Quick Edit** ở khung bên phải cho phép chọn nhiều ảnh và video, tự ghép rồi dựng thử. Nút **Thêm ảnh & video** chỉ ghép, để bạn chỉnh tiếp trước khi dựng. Ảnh JPG, PNG, BMP và WebP được hỗ trợ. AVIF tùy codec. Chuyển HEIC sang JPEG trước khi dùng.
+2. Dán liên kết HTTPS đến video TikTok hoặc mẫu CapCut công khai rồi bấm **Phân tích**. Có thể giữ nguyên phần sau dấu hỏi của link TikTok. Ứng dụng lưu video tải được (tối đa 512 MB) vào thư mục **Projects/References**. Nếu trang yêu cầu đăng nhập, chặn tải hoặc không cung cấp video, hãy dùng **Chọn video** hoặc thả tệp MP4, MOV, MKV, AVI hay WebM bạn có quyền sử dụng vào cửa sổ. Tệp trên máy không cần mạng.
+3. Với bố cục nhiều ô, bấm trực tiếp vào một ô ở khung kết quả để chọn tệp, hoặc chọn số ô trong **Media** rồi bấm ảnh trong bộ sưu tập. Bạn cũng có thể thả tệp vào từng ô. **Thêm nhiều ảnh** điền các ô còn trống. **Ghép lại** sắp xếp lại tất cả các ô chưa khóa. Với video theo chuỗi, **Quick Edit** tự ghép rồi dựng thử. Ảnh JPG, PNG, BMP và WebP được hỗ trợ. AVIF tùy codec. Chuyển HEIC sang JPEG trước khi dùng.
 4. Chọn một clip trên timeline và bấm ảnh trong Media để thay. Kéo khối để dời, kéo mép phải để sửa độ dài. Khóa clip để giữ khi ghép lại. Các khoảng trống hiện màu đen. Khi chồng hai clip, lớp cao hơn nằm trên. Kéo thanh thời gian hoặc chạm thước để đặt con trỏ. Nút khung ngắm bên phải thanh phát dựng một khung tại con trỏ. Sau thay đổi hãy bấm **Dựng thử** để dựng lại video. Bản xem thử dùng cạnh ngắn 320 px, 15 fps. Tệp xuất lấy lại nguồn gốc.
 5. Bấm **Cắt ảnh** phía trên khung xem. Chọn ảnh trực tiếp trong bố cục hoặc từ danh sách. Lăn chuột trên phần cần giữ hoặc dùng thanh thu phóng (100–500%), rồi kéo ảnh để căn lại. Nếu ảnh đã vừa khít ô, hãy phóng to trước khi kéo. **Đặt lại ảnh này** chỉ khôi phục cách căn ban đầu của ô đang chọn. Bấm **Áp dụng** để lưu các chỉnh sửa và xem khung hình có hiệu ứng khi đã đủ media. **Hủy** hoặc Esc bỏ thay đổi trong lần chỉnh này. Mở khóa clip trước khi chỉnh. Ảnh gốc và đường chia giữa các ô được giữ nguyên.
    Bảng bên phải có tốc độ đầu và cuối, đảo chiều, lặp, giữ khung, zoom, chữ, màu, mask, keyframe và hiệu ứng. Với ảnh ghép, có thể chỉnh tọa độ đỉnh từng vùng ở **Màu & mặt nạ**. Tọa độ trong khoảng 0–1. Các vùng được sửa độc lập. Tránh để trống khe giữa hai vùng.
 6. Vào **Âm thanh** để thêm nhạc, bỏ tiếng tham chiếu, căn mốc dựng gần beat hoặc nhập SRT UTF-8. Nhạc ngắn sẽ lặp. Chỉ dùng tài nguyên bạn có quyền sử dụng. Bản xuất mặc định dùng tiếng của mẫu nếu có. Ứng dụng không chèn watermark. Dấu hoặc chữ đã có sẵn trong media đầu vào vẫn còn.
 7. Vào **Phân tích** để xem kết quả đo. **Dựng thử** đo lại video đầu ra và thử bù lệch màu. Xem thêm các chỉ số bên dưới. Chọn **Xuất video** để xuất ngay hoặc xếp hàng. Mở **Hàng đợi** để xem kết quả, lỗi và mở thư mục chứa MP4. Hàng đợi chỉ tồn tại trong phiên đang mở.
 8. Dự án tự lưu khoảng một giây sau thao tác. Nhấn Ctrl+S trước khi thoát để lưu ngay. Ctrl+Z, Ctrl+Y hoặc Ctrl+Shift+Z để hoàn tác và làm lại. Phím cách phát hoặc dừng. Chọn logo để về màn hình chính. **Thư viện** lưu bố cục và hiệu ứng để áp dụng cho media khác. **Hybrid Style** ghép màu, hiệu ứng nhận diện được và âm thanh từ video thứ hai. **Remix** tạo dự án khác bằng cách hoán đổi media chưa khóa.
+
+## Giữ nền và khung trang trí
+
+Với mẫu tĩnh có khung ảnh trống ở đoạn kết, ứng dụng có thể tách các ô và dùng video gốc làm nền. Ví dụ với **Happy birthday**, mỗi ảnh nằm trong một trong ba khung nghiêng hoặc vùng viền trắng phía dưới. Ô thứ tư dùng hình cắt cố định của mẫu. Bạn có thể dùng **Cắt ảnh** để căn chủ thể mới. Các ô chưa thay vẫn hiện ảnh gốc khi dựng và xuất. Chọn **Trả ô này về ảnh gốc** để hủy thay ảnh riêng ô đó.
+
+Nếu dự án cũ đã bị chia thành các đoạn toàn màn hình, mở **Media → Khôi phục bố cục trên bản sao** khi có nút này. Giữ tệp video mẫu tại đường dẫn cũ để dựng lại nền. Mẫu chuyển động hoặc không có đoạn khung trống có thể không tách được theo cách này.
+
+## Dùng hiệu ứng của video mẫu
+
+Mở **Phân tích → Hiệu ứng từ video mẫu** để xem ước tính theo từng cảnh. Bấm thời gian để đến đoạn tương ứng. Ứng dụng đo chuyển động, độ sáng, độ nét và màu ngay trên máy. Không cần cấu hình API.
+
+Khi thay ảnh hoặc clip, ứng dụng tự áp dụng hiệu ứng đo được. Trong bảng chỉnh clip, mở **Keyframes** để chỉnh hoặc tắt thu phóng, dịch chuyển và xoay. Các mục **FX** cho phép chỉnh cường độ hoặc xóa từng hiệu ứng như đen trắng (Mono), làm mờ (Gaussian), chớp sáng (Flash) và chớp tối (Black). Bấm **Dựng thử** để xem kết quả.
+
+MP4 chỉ chứa hình ảnh và âm thanh đã dựng. Chuyển động máy quay có thể bị nhận thành hiệu ứng. Tên preset, các lớp và thông số gốc trong CapCut có thể không khôi phục được. Dự án đã lưu giữ nguyên chỉnh sửa cũ. Để phân tích lại, nhập video mẫu vào dự án mới.
 
 ## Giữ chữ khi thay ảnh
 

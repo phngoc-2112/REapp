@@ -1,12 +1,14 @@
 import base64
 import hashlib
 import html
+import http.cookiejar
 import json
 import re
 import subprocess as sp
 import tempfile
 import time
 import urllib.request as net
+from urllib.error import HTTPError, URLError
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -196,7 +198,9 @@ def sound(path):
         prev = mag[-1]
     f = np.asarray(spectra)
     f = np.maximum(f - np.median(f), 0)
-    picks = np.where((f[1:-1] > f[2:]) & (f[1:-1] >= f[:-2]) & (f[1:-1] > f.mean() + 0.65 * f.std()))[0] + 1
+    picks = (
+        np.where((f[1:-1] > f[2:]) & (f[1:-1] >= f[:-2]) & (f[1:-1] > f.mean() + 0.65 * f.std()))[0] + 1
+    )
     onsets = []
     for i in picks:
         if not onsets or i - onsets[-1] >= 9:
@@ -303,6 +307,17 @@ def inspect_media(path):
     )
 
 
+TIKTOK_PAGE = ("www.tiktok.com", "tiktok.com", "m.tiktok.com", "vm.tiktok.com", "vt.tiktok.com")
+TIKTOK_ERROR = (
+    "TikTok không cung cấp video công khai cho liên kết này. Kiểm tra quyền xem hoặc "
+    "chọn tệp MP4 bạn được phép tải. / Try a public TikTok video or an authorized MP4."
+)
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36"
+)
+
+
 def valid(url, media=False):
     p = urlsplit(url)
     hosts = (
@@ -314,6 +329,9 @@ def valid(url, media=False):
             "ibytedtos.com",
             "capcutstatic.com",
             "tiktokcdn.com",
+            "tiktokcdn-us.com",
+            "tiktokcdn-eu.com",
+            "tiktokv.com",
             "byteicdn.com",
             "cdninstagram.com",
             "fbcdn.net",
@@ -326,7 +344,11 @@ def valid(url, media=False):
         and not p.username
         and not p.password
         and p.port in (None, 443)
-        and any(p.hostname == h or (p.hostname or "").endswith("." + h) for h in hosts)
+        and (
+            any(p.hostname == h or (p.hostname or "").endswith("." + h) for h in hosts)
+            or (not media and p.hostname in TIKTOK_PAGE)
+            or (media and re.fullmatch(r"v\d+[-a-z0-9]*\.tiktok\.com", p.hostname or "") is not None)
+        )
     )
 
 
@@ -340,19 +362,66 @@ class Redirect(net.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def get(url, media=False):
+def get(url, media=False, cookies=None):
     if not valid(url, media):
-        raise ValueError("Use a public CapCut URL or an authorized MP4 file")
-    return net.build_opener(Redirect(media)).open(
-        net.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "vi,en;q=0.8"}),
-        timeout=30,
+        raise ValueError("Use a public TikTok or CapCut URL or an authorized MP4 file")
+    headers = {"User-Agent": USER_AGENT, "Accept-Language": "vi,en;q=0.8"}
+    handlers = [Redirect(media)]
+    if cookies is not None:
+        handlers.append(net.HTTPCookieProcessor(cookies))
+        if media:
+            headers["Referer"] = "https://www.tiktok.com/"
+    return net.build_opener(*handlers).open(net.Request(url, headers=headers), timeout=30)
+
+
+def tiktok_video(text, page):
+    match = re.search(
+        r"""<script[^>]*\bid=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>(.*?)</script>""",
+        text,
+        re.S | re.I,
     )
+    try:
+        scope = json.loads(match[1])["__DEFAULT_SCOPE__"]["webapp.video-detail"]
+        item = scope["itemInfo"]["itemStruct"]
+        video = item["video"]
+        expected = re.search(r"/video/(\d+)", urlsplit(page).path)
+        if item.get("privateItem") or (expected and str(item.get("id")) != expected[1]):
+            raise ValueError(TIKTOK_ERROR)
+        urls = [video.get("playAddr"), video.get("downloadAddr")]
+        for variant in video.get("bitrateInfo") or []:
+            urls.extend(variant.get("PlayAddr", {}).get("UrlList") or [])
+        urls = [u for u in urls if isinstance(u, str) and u and valid(u, True)]
+        if not urls:
+            raise ValueError(TIKTOK_ERROR)
+        name = " ".join((item.get("desc") or "").split())[:120] or "TikTok " + str(item["id"])
+        return list(dict.fromkeys(urls))[:3], name
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+        raise ValueError(TIKTOK_ERROR) from exc
+
+
+def download_tiktok(url):
+    cookies = http.cookiejar.CookieJar()
+    progress("TikTok")
+    try:
+        with get(url, cookies=cookies) as r:
+            urls, name = tiktok_video(r.read(7000000).decode("utf8", "replace"), r.geturl())
+    except (URLError, TimeoutError) as exc:
+        raise ValueError(TIKTOK_ERROR) from exc
+    for candidate in urls:
+        check()
+        try:
+            return save_video(candidate, cookies), 0, name
+        except (HTTPError, URLError, TimeoutError, InvalidVideo):
+            continue
+    raise ValueError(TIKTOK_ERROR)
 
 
 def download(url):
     count = 0
     name = ""
     if valid(url):
+        if urlsplit(url).hostname in TIKTOK_PAGE:
+            return download_tiktok(url)
         with get(url) as r:
             text = r.read(7000000).decode("utf8", "replace")
         match = re.search(r'<script[^>]*id="__MODERN_ROUTER_DATA__"[^>]*>(.*?)</script>', text, re.S)
@@ -375,23 +444,44 @@ def download(url):
         raise ValueError(
             "Không có tệp công khai được hỗ trợ. Hãy tải video bằng tính năng của nền tảng và chọn MP4. / Import an authorized local video."
         )
+    return save_video(url), count, name
+
+
+class InvalidVideo(ValueError):
+    pass
+
+
+def save_video(url, cookies=None):
     folder = directory("Projects") / "References"
     folder.mkdir(exist_ok=True)
-    with get(url, True) as r, tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
+    with get(url, True, cookies) as r, tempfile.NamedTemporaryFile(dir=folder, delete=False) as out:
         tmp = Path(out.name)
         digest = hashlib.sha256()
         try:
+            size = int(r.headers.get("Content-Length") or 0)
+            if size > 512 * 1024**2:
+                raise ValueError("Download exceeds 512 MB")
+            if r.headers.get_content_type() in ("text/html", "application/json"):
+                raise InvalidVideo("Máy chủ không trả về video.")
             while chunk := r.read(262144):
                 out.write(chunk)
                 digest.update(chunk)
-                progress("Download", out.tell(), int(r.headers.get("Content-Length") or 0))
+                progress("Download", out.tell(), size)
                 if out.tell() > 512 * 1024**2:
                     raise ValueError("Download exceeds 512 MB")
+            if not out.tell() or (size and out.tell() != size):
+                raise InvalidVideo("Video tải về không đầy đủ.")
             out.close()
             path = folder / (digest.hexdigest()[:20] + ".mp4")
             if not path.exists():
+                try:
+                    info = probe(tmp)
+                except ValueError as exc:
+                    raise InvalidVideo("Không đọc được video tải về.") from exc
+                if not info["w"] or not info["duration"]:
+                    raise InvalidVideo("Tệp tải về không có hình ảnh video.")
                 tmp.replace(path)
         finally:
             out.close()
             tmp.unlink(missing_ok=True)
-    return str(path), count, name
+    return str(path)

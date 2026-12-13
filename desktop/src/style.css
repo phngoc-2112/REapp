@@ -534,6 +534,60 @@ aside {
   color: #dedfe3;
   pointer-events: none;
 }
+.layoutPicker {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.layoutPicker [data-slot] {
+  cursor: pointer;
+  outline: none;
+}
+.layoutPicker [aria-disabled='true'] {
+  cursor: not-allowed;
+}
+.slotOutline {
+  fill: #12151b20;
+  stroke: #ffffffa0;
+  stroke-width: 1.2;
+}
+.slotBadge circle {
+  fill: #14171ee6;
+  stroke: white;
+  stroke-width: 3;
+}
+.slotBadge text {
+  fill: white;
+}
+.layoutPicker :is([aria-pressed='true'], [data-slot]:hover, [data-slot]:focus-visible) .slotOutline {
+  stroke: var(--lime);
+  stroke-width: 2;
+  fill: #b6f77c16;
+}
+.layoutPicker [aria-pressed='true'] .slotBadge circle {
+  fill: var(--lime);
+  stroke: #182018;
+}
+.layoutPicker [aria-pressed='true'] .slotBadge text {
+  fill: #182018;
+}
+.layoutPicker.overlay [data-slot]:not(:hover, :focus-visible) :is(.slotOutline, .slotBadge) {
+  opacity: 0;
+}
+.slotList {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.slotList button {
+  border: 1px solid var(--line);
+}
+.slotList button[aria-pressed='true'] {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: #28342b;
+}
 .frameEmpty {
   height: 100%;
   aspect-ratio: 9/16;

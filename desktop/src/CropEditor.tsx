@@ -63,6 +63,15 @@ export function CropEditor({ doc, initial, time, t, cancel, apply }: Props) {
       </div>
       <div className="cropBody">
         <svg className="cropCanvas" viewBox={`0 0 ${width} ${height}`}>
+          {doc.backdrop && (
+            <image
+              href={cache(doc.ref.thumb)}
+              width={width}
+              height={height}
+              preserveAspectRatio="none"
+              pointerEvents="none"
+            />
+          )}
           {tiles.map(({ c, i, m }) => {
             const g = cropGeometry(c, m, width, height);
             const editable = m.photo && !c.locked;

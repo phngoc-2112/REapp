@@ -6,6 +6,7 @@ import analysis
 import cv2 as cv
 import effects
 import lettering
+import layout
 import media
 import numpy as np
 import projects
@@ -20,7 +21,11 @@ def preview(doc, passes):
     results = []
     chosen = None
     score = float("inf")
-    count = max(1, min(int(passes), store.cfg["maxPasses"])) if ref.get("scenes") else 1
+    count = (
+        max(1, min(int(passes), store.cfg["maxPasses"]))
+        if ref.get("scenes") and not doc.get("backdrop")
+        else 1
+    )
     for index in range(count):
         store.progress("Preview", index, count)
         item = render.encode(work, True)
@@ -80,6 +85,8 @@ def dispatch(m):
     if cmd == "restore":
         cached = store.directory("Cache")
         ref = doc["ref"]
+        if ref.get("path") and not ref.get("layout") and not any(c.get("poly") for c in doc["clips"]):
+            ref["layout"] = layout.detect(ref)
         if (
             ref.get("path")
             and Path(ref["path"]).is_file()
@@ -109,6 +116,7 @@ def dispatch(m):
             path, expected, name = media.download(m["link"])
         info = analysis.analyze(path, expected)
         info["ratio"] = info["w"] / info["h"]
+        info["layout"] = layout.detect(info)
         if name:
             info["name"] = name
         store.trim(keep=(info["thumb"], info["proxy"]))

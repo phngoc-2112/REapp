@@ -116,7 +116,7 @@ async function analyze() {
     $('export').disabled =
     $('example').hidden =
       true;
-  $('welcome').textContent = 'Đang đọc mẫu CapCut…';
+  $('welcome').textContent = 'Đang đọc video mẫu…';
   $('loadingText').textContent = 'Tìm đường chia ảnh và thời điểm chuyển cảnh';
   try {
     const data = await (await post('/analyze', JSON.stringify({ link }))).json();
@@ -165,7 +165,7 @@ async function analyze() {
   } catch (e) {
     message(e.message + (project ? ' Đang giữ bản dựng trước.' : ''), true);
     $('welcome').textContent = 'Chưa đọc được mẫu';
-    $('loadingText').textContent = 'Dán một link mẫu CapCut công khai khác hoặc thử mẫu bên dưới.';
+    $('loadingText').textContent = 'Dán link TikTok hoặc CapCut công khai khác hoặc thử mẫu bên dưới.';
   } finally {
     $('start').classList.remove('busy');
     $('start').hidden = !!project;

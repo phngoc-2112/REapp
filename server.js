@@ -68,9 +68,9 @@ createServer(async (req, res) => {
   } catch (e) {
     const msg =
       e.name === 'TimeoutError'
-        ? 'CapCut phản hồi quá chậm. Hãy thử lại.'
+        ? 'Máy chủ video phản hồi quá chậm. Hãy thử lại.'
         : e.message === 'fetch failed'
-          ? 'Không kết nối được CapCut. Hãy kiểm tra mạng.'
+          ? 'Không kết nối được máy chủ video. Hãy kiểm tra mạng.'
           : e.message;
     json(400, { error: msg });
   } finally {

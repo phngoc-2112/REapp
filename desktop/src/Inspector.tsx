@@ -84,6 +84,7 @@ export function Inspector({
   crop?: () => void;
 }) {
   const c = doc.clips[index];
+  const [showMotion, setShowMotion] = React.useState(false);
   if (!c) return null;
   const patch = (args: Item) =>
     change({ ...doc, clips: doc.clips.map((x, i) => (i === index ? { ...x, ...args } : x)) });
@@ -249,7 +250,7 @@ export function Inspector({
             </>
           )}
         </details>
-        <details>
+        <details onToggle={(e) => setShowMotion(e.currentTarget.open)}>
           <summary>Keyframes · {c.keys?.length || 0}</summary>
           {tick('useKeys', t('Dùng keyframe', 'Enable'))}
           <button
@@ -266,27 +267,28 @@ export function Inspector({
             <Diamond />+ {at.toFixed(2)}s
           </button>
           <div className="keylist">
-            {c.keys?.map((k, i) => (
-              <details key={i}>
-                <summary>{k.t.toFixed(2)}s</summary>
-                {['zoom', 'x', 'y', 'rotation'].map((key) => (
-                  <NumberBox
-                    key={key}
-                    label={key}
-                    min={-360}
-                    max={360}
-                    step={0.01}
-                    value={k[key] ?? 0}
-                    set={(v) =>
-                      patch({ keys: c.keys.map((item, j) => (j === i ? { ...item, [key]: v } : item)) })
-                    }
-                  />
-                ))}
-                <button onClick={() => patch({ keys: c.keys.filter((_, j) => i !== j) })}>
-                  <Trash2 />
-                </button>
-              </details>
-            ))}
+            {showMotion &&
+              c.keys?.map((k, i) => (
+                <details key={i}>
+                  <summary>{k.t.toFixed(2)}s</summary>
+                  {['zoom', 'x', 'y', 'rotation'].map((key) => (
+                    <NumberBox
+                      key={key}
+                      label={key}
+                      min={-360}
+                      max={360}
+                      step={0.01}
+                      value={k[key] ?? 0}
+                      set={(v) =>
+                        patch({ keys: c.keys.map((item, j) => (j === i ? { ...item, [key]: v } : item)) })
+                      }
+                    />
+                  ))}
+                  <button onClick={() => patch({ keys: c.keys.filter((_, j) => i !== j) })}>
+                    <Trash2 />
+                  </button>
+                </details>
+              ))}
           </div>
         </details>
         {c.fx.map((f, i) => {
@@ -298,7 +300,7 @@ export function Inspector({
             effects(list);
           };
           return (
-            <details open key={f.id + i}>
+            <details open={f.keys.length <= 8} key={f.id + i}>
               <summary>FX · {nice(f.id)}</summary>
               <div className="flex gap-1">
                 <button disabled={!i} onClick={() => move(-1)}>

@@ -35,6 +35,37 @@ test('Resolve public template data without taking a recommended video', () => {
   );
   assert.throws(() => parsePage('<html>no public video</html>'));
 });
+test('Resolve only the requested public TikTok video and validate its CDN', () => {
+  const page = safeURL(
+    'https://www.tiktok.com/@_example.98_/video/1234567890123456789?is_from_webapp=1&sender_device=pc',
+  );
+  const stream = 'https://v16-webapp-prime.tiktok.com/video/x?x=1&y=2';
+  const item = {
+    id: '1234567890123456789',
+    desc: 'Video mẫu',
+    video: { playAddr: stream, width: 576, height: 1024, duration: 21 },
+  };
+  const parse = () =>
+    parsePage(
+      '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">' +
+        JSON.stringify({ __DEFAULT_SCOPE__: { 'webapp.video-detail': { itemInfo: { itemStruct: item } } } }) +
+        '</script>',
+      page,
+    );
+  assert.equal(parse().video, stream);
+  assert.equal(parse().duration, 21);
+  assert.equal(parse().count, 0);
+  assert.throws(() => safeURL(page, true));
+  assert.throws(() => safeURL('https://vt.tiktok.com.example.org/'));
+  item.privateItem = true;
+  assert.throws(parse);
+  item.privateItem = false;
+  item.video.playAddr = 'https://v16.tiktok.com.badhost.test/x';
+  assert.throws(parse);
+  item.video.playAddr = stream;
+  item.id = '123';
+  assert.throws(parse);
+});
 test('Restrict downloads to HTTPS and known hosts', () => {
   assert.equal(safeURL('https://www.capcut.com/tv2/example/').hostname, 'www.capcut.com');
   assert.equal(safeURL('https://v16-vod.capcutvod.com/video/', true).pathname, '/video/');

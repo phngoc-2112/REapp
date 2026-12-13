@@ -31,10 +31,78 @@ def estimate(prev, gray):
             x / w - 0.5,
             y / h - 0.5,
             math.hypot(a, b) - 1,
-            math.degrees(math.atan2(-b, a)),
+            math.degrees(math.atan2(b, a)),
             inliers.mean(),
         )
     ]
+
+
+def signature(gray):
+    # Normalize exposure before comparing the layout on either side of a flash.
+    v = cv.resize(gray, (12, 16), interpolation=cv.INTER_AREA).astype(np.float32).ravel()
+    v -= v.mean()
+    return v / max(1, np.linalg.norm(v))
+
+
+def same_shot(rows, cut, fps):
+    scores = []
+    for seconds in (0.07, 0.17, 0.23):
+        step = max(1, round(fps * seconds))
+        if cut >= step and cut + step < len(rows):
+            a, b = rows[cut - step], rows[cut + step]
+            # Preserve cuts between different colors with similar spatial structure.
+            delta = np.subtract(a["color"], b["color"])
+            if np.ptp(delta) < 24:
+                scores.append(a["layout"] @ b["layout"])
+    return sum(score > 0.84 for score in scores) >= 2
+
+
+def timed_signal(kind, values, times, duration):
+    # One editable envelope per effect keeps rapid pulses, including the first/last frame.
+    strength = float(values.max())
+    points = np.column_stack((times, values / strength)).astype(np.float32)
+    keys = cv.approxPolyDP(points, 0.018, False).reshape(-1, 2)
+    return dict(
+        id=kind,
+        start=0,
+        end=duration,
+        strength=round(strength, 4),
+        ease="linear",
+        keys=[[round(float(t) / duration, 6), round(float(v), 4)] for t, v in keys],
+    )
+
+
+def detect_effects(rows, duration):
+    times = np.array([r["t"] - rows[0]["t"] for r in rows])
+    light = np.array([np.mean(r["color"]) for r in rows])
+    sharp = np.array([r["sharp"] for r in rows])
+    contrast = np.array([r["contrast"] for r in rows])
+    signals = []
+    if np.median(contrast) > 10 and np.percentile([r["chroma"] for r in rows], 90) < 5:
+        signals.append(dict(id="mono", start=0, end=duration, strength=1))
+    if len(rows) < 3:
+        return signals
+    radius = max(2, min(24, round(0.38 * len(rows) / duration)))
+    windows = np.lib.stride_tricks.sliding_window_view
+
+    def baseline(values, percentile):
+        return np.percentile(
+            windows(np.pad(values, radius, mode="edge"), 2 * radius + 1), percentile, axis=1
+        )
+
+    # A drop in high-frequency detail relative to contrast separates blur from dimming.
+    detail = sharp / np.maximum(contrast, 12) ** 2
+    normal = baseline(detail, 75)
+    blur = np.clip((0.49 - detail / np.maximum(normal, 1e-5)) * 1.7, 0, 1)
+    blur[(normal < 0.035) | (contrast < 15) | (blur < 0.12)] = 0
+    if blur.max() > 0.24:
+        signals.append(timed_signal("gaussian", blur, times, duration))
+    base = baseline(light, 50)
+    for kind, delta, span in (("flash", light - base, 255 - base), ("black", base - light, base)):
+        values = np.where(delta >= 16, np.clip(delta / np.maximum(span, 1), 0, 1), 0)
+        if values.max() > 0.09:
+            signals.append(timed_signal(kind, values, times, duration))
+    return signals
 
 
 def summarize(rows, end):
@@ -42,15 +110,17 @@ def summarize(rows, end):
     duration = max(0.01, end - start)
     color = np.median([r["color"] for r in rows], axis=0)
     flow = np.array([r["flow"] for r in rows])
-    strength = np.linalg.norm(flow[:, :2], axis=1)
+    strength = np.linalg.norm(flow[:, :2], axis=1) * (flow[:, 4] > 0.52)
     motion = float(strength.sum() / duration)
     keyframes = []
     pos = np.zeros(4)
-    last = -1
-    for r in rows:
-        if r["flow"][4] > 0.52:
+    for i, r in enumerate(rows):
+        if i and r.get("anchor") is not None:
+            pos = np.array(r["anchor"][:4])
+        elif i and r["flow"][4] > 0.52:
             pos += r["flow"][:4]
-        if r["t"] - last >= 0.24 or r == rows[-1]:
+        if i == 0 or r["sampled"] or i == len(rows) - 1:
+            pos = np.clip(pos, [-0.24, -0.24, -0.5, -35], [0.24, 0.24, 1, 35])
             keyframes.append(
                 dict(
                     t=round(r["t"] - start, 4),
@@ -60,24 +130,19 @@ def summarize(rows, end):
                     rotation=round(float(pos[3]), 3),
                 )
             )
-            last = r["t"]
-    signals = []
+    # Rebase zoom-out at its widest frame so the replacement never shrinks below the canvas.
+    minimum = min(k["zoom"] for k in keyframes)
+    for k in keyframes:
+        k["zoom"] = round((1 + k["zoom"]) / (1 + minimum) - 1, 4)
+    movement = []
+    for field, threshold in (("zoom", 0.025), ("rotation", 1.0), ("x", 0.012), ("y", 0.012)):
+        if np.ptp([k[field] for k in keyframes]) >= threshold:
+            label = "pan" if field in ("x", "y") else field
+            if label not in movement:
+                movement.append(label)
+    signals = detect_effects(rows, duration)
     luminosity = np.array([np.mean(r["color"]) for r in rows])
-    for j, r in enumerate(rows):
-        if j < 1 or j + 1 == len(rows):
-            continue
-        delta = luminosity[j] - np.median(luminosity[max(0, j - 5) : j + 6])
-        if abs(delta) > 55 and (not signals or r["t"] - start - signals[-1]["start"] > 0.16):
-            signals.append(
-                dict(
-                    id="flash" if delta > 0 else "black",
-                    start=round(r["t"] - start, 3),
-                    end=round(min(duration, r["t"] - start + 0.14), 3),
-                    strength=min(1, float(abs(delta) / 145)),
-                )
-            )
-    if motion > 0.035 and len(flow) > 3 and np.abs(np.diff(flow[:, :2], axis=0)).sum() / duration > 0.12:
-        signals.append(dict(id="shake", start=0, end=duration, strength=min(0.55, motion)))
+    # Measured keyframes already carry the shake. Avoid stacking a synthetic oscillation.
     # A dark ramp before a cut is evidence of a fade, not a guarantee.
     fade = duration > 0.4 and luminosity[-1] < 35 and luminosity[len(rows) // 2] > luminosity[-1] + 44
     sharp = np.array([r["sharp"] for r in rows])
@@ -90,6 +155,7 @@ def summarize(rows, end):
         blurFrames=int((sharp < np.median(sharp) * 0.35).sum()),
         transition="fade" if fade else "cut",
         signals=signals,
+        movement=movement,
         keys=keyframes,
     )
 
@@ -101,10 +167,15 @@ def analyze(path, expected=0, rendered=False):
         raise ValueError("Video track required")
     fps = info["fps"]
     n = int(cap.get(cv.CAP_PROP_FRAME_COUNT)) or int(fps * info["duration"])
-    ident = "analysis-v4-" + info["hash"]
+    ident = "analysis-v7-" + info["hash"]
     old = read("analysis", ident) if not rendered else None
     if old:
         cap.release()
+        # A later CapCut import can supply a slot count missing from the local MP4.
+        # Keep that hint when reopening the same file without the original link.
+        if expected and expected != old.get("slots"):
+            old["slots"] = expected
+            store("analysis", old)
         if not (directory("Cache") / old["proxy"]).is_file():
             proxy(old)
         return old
@@ -112,6 +183,7 @@ def analyze(path, expected=0, rendered=False):
     rows = []
     cuts = []
     prev = None
+    anchor = None
     first = None
     j = 0
     sample = []
@@ -140,17 +212,44 @@ def analyze(path, expected=0, rendered=False):
                 )
             small = cv.resize(frame, (w, h), interpolation=cv.INTER_AREA)
             gray = cv.cvtColor(small, cv.COLOR_BGR2GRAY)
+            color, sharp = measure(small)
+            layout = signature(gray)
             boundaries = detector.process_frame(j, small)
             if boundaries:
                 cuts.extend(int(k) for k in boundaries)
                 prev = None
             flow = [0.0] * 5
+            absolute = None
             if not j % period:
                 if prev is not None:
                     flow = estimate(prev, gray)
+                # Return to the same coordinate system on repeated zoom/blur beats.
+                if (
+                    anchor is None
+                    or (prev is None and layout @ anchor[1] < 0.6)
+                    or (j - anchor[3] < fps * 0.35 and sharp > anchor[2] * 2)
+                ):
+                    anchor = (cv.equalizeHist(gray), layout, sharp, j)
+                    absolute = [0.0] * 4
+                elif layout @ anchor[1] > 0.75:
+                    measured = estimate(anchor[0], cv.equalizeHist(gray))
+                    if measured[4] > 0.6:
+                        absolute = measured
                 prev = gray
-            color, sharp = measure(small)
-            rows.append(dict(t=round(t, 5), color=color, sharp=sharp, flow=flow))
+            chroma = np.ptp(small[::4, ::4], axis=2).mean()
+            rows.append(
+                dict(
+                    t=round(t, 5),
+                    color=color,
+                    sharp=sharp,
+                    flow=flow,
+                    contrast=float(gray.std()),
+                    chroma=float(chroma),
+                    layout=layout,
+                    sampled=j % period == 0,
+                    anchor=absolute,
+                )
+            )
             if j % max(1, int(fps / 3)) == 0:
                 progress("Frames", j, n)
             j += 1
@@ -159,7 +258,7 @@ def analyze(path, expected=0, rendered=False):
     if not j:
         raise ValueError("No decodable frames")
     progress("Frames", j, j)
-    bounds = [0] + sorted(set(k for k in cuts if 0 < k < j)) + [j]
+    bounds = [0] + sorted(set(k for k in cuts if 0 < k < j and not same_shot(rows, k, fps))) + [j]
     result = [
         summarize(rows[a:b], rows[b]["t"] if b < j else info["duration"])
         for a, b in zip(bounds, bounds[1:])
@@ -253,7 +352,7 @@ def match(doc, avoid=False):
             else 0
         )
         clip.update(src=m["hash"], offset=offset, focus=m["focus"], track=True, x=0, y=0)
-        if m["photo"] and clip.get("motion", 0) > 0.04 and not clip["fx"]:
+        if m["photo"] and not clip.get("useKeys") and clip.get("motion", 0) > 0.04 and not clip["fx"]:
             clip["fx"] = [
                 dict(
                     id="zoom",

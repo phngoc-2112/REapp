@@ -117,9 +117,13 @@ def tile(source, c, t, w, h):
     ih, iw = frame.shape[:2]
     keys = c.get("keys", []) if c.get("useKeys") else []
     track = m.get("track", []) if c.get("track") else []
-    x = interp(track, at, "x", 0.5) + c.get("x", 0) + interp(keys, t, "x")
-    y = interp(track, at, "y", 0.5) + c.get("y", 0) + interp(keys, t, "y")
-    zoom = clamp(c.get("zoom", 1) * (1 + interp(keys, t, "zoom")), 1, 5)
+    # Optical flow describes image displacement. Manual and draft keys move the crop.
+    measured = keys and c.get("imageMotion")
+    dx, dy = interp(keys, t, "x"), interp(keys, t, "y")
+    scale = 1 + interp(keys, t, "zoom")
+    x = interp(track, at, "x", 0.5) + c.get("x", 0) + (0 if measured else dx)
+    y = interp(track, at, "y", 0.5) + c.get("y", 0) + (0 if measured else dy)
+    zoom = clamp(c.get("zoom", 1) * (1 if measured else scale), 1, 5)
     angle = c.get("rotation", 0) + interp(keys, t, "rotation")
     factor = max(w / iw, h / ih) * zoom
     left = clamp(x * iw - w / factor / 2, 0, iw - w / factor)
@@ -129,7 +133,9 @@ def tile(source, c, t, w, h):
         round(left) : min(iw, max(round(left) + 1, round(left + w / factor))),
     ]
     frame = cv.resize(crop, (w, h), interpolation=cv.INTER_LINEAR)
-    if angle:
+    if measured:
+        frame = warp(frame, clamp(scale, 1, 5), angle, dx, dy)
+    elif angle:
         frame = warp(frame, 1, angle)
     if c.get("mirror"):
         frame = cv.flip(frame, 1)
@@ -153,7 +159,9 @@ def rectangle(c, w, h):
     if c.get("poly") or c.get("mask") or c.get("feather"):
         mask = np.zeros((b - y, r - x), np.uint8)
         if c.get("mask") == "circle":
-            cv.ellipse(mask, ((r - x) // 2, (b - y) // 2), ((r - x) // 2, (b - y) // 2), 0, 0, 360, 255, -1)
+            cv.ellipse(
+                mask, ((r - x) // 2, (b - y) // 2), ((r - x) // 2, (b - y) // 2), 0, 0, 360, 255, -1
+            )
         else:
             cv.fillPoly(mask, [pts - np.array([x, y], np.int32)], 255)
         feather = c.get("feather", 0)
@@ -191,7 +199,10 @@ class Composer:
         self.static = {}
         self.items = {m["hash"]: m for m in doc["library"]}
         self.clips = sorted(doc["clips"], key=lambda c: c.get("layer", 0))
-        if not self.clips or any(c.get("src") not in self.items for c in self.clips):
+        backdrop = doc.get("backdrop")
+        if not self.clips or any(
+            c.get("src") not in self.items and not (backdrop and not c.get("src")) for c in self.clips
+        ):
             raise ValueError("Chưa đủ media / Missing media")
         self.boxes = {c["id"]: rectangle(c, w, h) for c in self.clips}
         self.titles = [(s, lettering.prepare(s, w, h)) for s in doc.get("titles", [])]
@@ -199,13 +210,18 @@ class Composer:
         self.last = None
         self.lastset = None
         self.cache = None
+        self.background = Source(dict(doc["ref"], photo=False)) if backdrop else None
 
     def close(self):
+        if self.background:
+            self.background.close()
         for src in self.sources.values():
             src.close()
 
     def frame(self, t):
         active = [c for c in self.clips if c["start"] <= t < c["start"] + c["duration"]]
+        if self.background:
+            active = [c for c in active if c["src"]] if t < self.doc["ref"]["layout"]["end"] else []
         titles = [i for i, (s, _) in enumerate(self.titles) if s["start"] <= t < s["end"]]
         ids = (tuple(c["id"] for c in active), tuple(titles))
         if ids == self.lastset and self.cache is not None:
@@ -214,8 +230,12 @@ class Composer:
             if key not in ids[0]:
                 self.sources.pop(key).close()
                 self.static.pop(key, None)
-        out = np.zeros((self.h, self.w, 3), np.uint8)
-        fixed = True
+        out = (
+            cv.resize(self.background.frame(t), (self.w, self.h))
+            if self.background
+            else np.zeros((self.h, self.w, 3), np.uint8)
+        )
+        fixed = self.background is None
         for c in active:
             key = c["id"]
             local = t - c["start"]
@@ -278,7 +298,7 @@ class Composer:
                         dict(text=cue["text"], duration=cue["end"] - cue["start"], ty=0.86, size=0.052),
                         t - cue["start"],
                     )
-        if any(self.doc.get("correction", [])):
+        if not self.background and any(self.doc.get("correction", [])):
             out = cv.add(out, tuple(self.doc["correction"] + [0]))
         self.lastset = ids
         self.cache = out if fixed else None

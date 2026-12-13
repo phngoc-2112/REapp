@@ -56,9 +56,28 @@ export const preset = (id: string, duration: number, extra: Item = {}) => ({
           ],
   ...extra,
 });
+export function measuredStyle(scene: Item, length: number, layer = 0) {
+  const ratio = length / scene.duration;
+  const keys = (scene.keys || []).map((k: Item) => ({ ...k, t: k.t * ratio }));
+  const useKeys = scene.movement ? scene.movement.length > 0 : scene.motion > 0.012 && scene.motion < 0.5;
+  return {
+    keys,
+    useKeys,
+    imageMotion: !!scene.movement,
+    fx: (scene.signals || []).map((f: Item, j: number) =>
+      preset(f.id, length, {
+        ...f,
+        layer: layer + j,
+        start: f.start * ratio,
+        end: Math.min(length, f.end * ratio),
+      }),
+    ),
+  };
+}
+
 export function build(ref: Item): Doc {
-  let polys: number[][][] = [];
-  if (ref.samples?.length && ref.slots !== 1) {
+  let polys: number[][][] = ref.layout?.polys || [];
+  if (!polys.length && ref.samples?.length && ref.slots !== 1) {
     const sources = ref.samples.map((s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
     const detection = analyzeLines(sources, ref.sw, ref.sh, ref.slots || 8);
     if (
@@ -83,13 +102,13 @@ export function build(ref: Item): Doc {
     sections = ends.map((end: number, i: number) => {
       const start = ends[i - 1] || 0;
       const scene = ref.scenes.findLast((s: Item) => s.start <= start) || ref.scenes[0];
-      return { ...scene, start, duration: end - start };
+      return { ...scene, start, duration: end - start, sourceScene: scene };
     });
   }
   const clips = (polys.length ? polys.map(() => ref.scenes[0]) : sections).map((s: Item, i: number) => ({
     id: uid(),
     start: s.start,
-    duration: s.duration,
+    duration: ref.layout ? ref.duration : s.duration,
     src: '',
     layer: polys.length ? i : 0,
     poly: polys[i],
@@ -100,21 +119,18 @@ export function build(ref: Item): Doc {
     x: 0,
     y: 0,
     rotation: 0,
-    grade: 0.25,
+    grade: ref.layout ? 0 : 0.25,
     track: true,
-    keys: s.keys || [],
-    useKeys: s.motion > 0.012 && s.motion < 0.5,
+    ...(ref.layout ? { keys: [], useKeys: false, fx: [] } : measuredStyle(s.sourceScene || s, s.duration)),
     color: s.color,
     motion: s.motion,
-    transition: s.transition,
-    fx: (s.signals || [])
-      .slice(0, 16)
-      .map((f: Item, j: number) => preset(f.id, s.duration, { ...f, layer: j })),
+    transition: ref.layout ? 'cut' : s.transition,
   }));
   return {
     id: uid(),
     name: ref.name.replace(/\.[a-z0-9]{2,5}$/i, ''),
     ref,
+    backdrop: !!ref.layout,
     clips,
     library: [],
     output: {
@@ -126,11 +142,53 @@ export function build(ref: Item): Doc {
     original: !!ref.audio,
   };
 }
+
+export function recoverLayout(doc: Doc): Doc {
+  const fresh = build({ ...doc.ref });
+  const seen = new Set<string>();
+  const clips = fresh.clips.map((tile, i) => {
+    const old = doc.clips[i];
+    if (!old?.src || (seen.has(old.src) && !old.locked)) return tile;
+    seen.add(old.src);
+    return { ...tile, src: old.src, locked: old.locked, offset: old.offset || 0 };
+  });
+  return {
+    ...doc,
+    id: uid(),
+    name: doc.name + ' · Bố cục',
+    clips,
+    backdrop: true,
+    preview: null,
+    correction: [],
+  };
+}
+
+export function assignMedia(doc: Doc, items: Item[], target?: number): Doc {
+  const library = new Map(doc.library.map((m) => [m.hash, m]));
+  items.forEach((m) => library.set(m.hash, m));
+  let next = 0;
+  const clips = doc.clips.map((clip, i) => {
+    if (clip.locked || (target === undefined ? !!clip.src : i !== target)) return clip;
+    const item = items[next++];
+    if (!item) return clip;
+    return { ...clip, src: item.hash, track: true, offset: 0, x: 0, y: 0, zoom: 1 };
+  });
+  return { ...doc, clips, library: [...library.values()], preview: null, correction: [] };
+}
+
+export function ready(doc: Doc) {
+  const ids = new Set(doc.library.map((m) => m.hash));
+  return (
+    doc.clips.some((c) => ids.has(c.src)) &&
+    doc.clips.every((c) => ids.has(c.src) || (doc.backdrop && !c.src))
+  );
+}
 export function style(doc: Doc) {
   return {
     ...doc,
     id: uid(),
-    ref: { ...doc.ref, path: '', proxy: '', thumb: '', audio: null },
+    ref: { ...doc.ref, layout: null, path: '', proxy: '', thumb: '', audio: null },
+    backdrop: false,
     original: false,
     library: [],
     music: '',

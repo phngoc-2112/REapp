@@ -6,6 +6,9 @@ import secrets
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+from email.message import Message
+from io import BytesIO
 from contextlib import redirect_stdout
 from copy import deepcopy
 from io import StringIO
@@ -14,6 +17,7 @@ from pathlib import Path
 import analysis
 import cv2 as cv
 import effects
+import layout
 import media
 import numpy as np
 import pipeline
@@ -27,6 +31,142 @@ root = Path(__file__).resolve().parents[1]
 if store.HOME.name != "Verification":
     raise RuntimeError("Use test.ps1")
 source = root / ".tools/reference.mp4"
+
+
+class ReferenceImport(unittest.TestCase):
+    def test_framed_template_keeps_other_photos_and_decorations(self):
+        empty = np.zeros((320, 200, 3), np.uint8)
+        for y in [40, 175]:
+            cv.rectangle(empty, (45, y), (155, y + 90), (245, 245, 245), 8)
+        full = empty.copy()
+        for y in [40, 175]:
+            cv.rectangle(full, (50, y + 5), (150, y + 85), (180, 50, 95), -1)
+        polys = layout.openings(full, empty, 2)
+        self.assertEqual(len(polys), 2)
+        self.assertIsNone(layout.openings(full, full, 2))
+        self.assertIsNone(layout.openings(full, empty, 4))
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "source.png")
+            cv.imwrite(path, full)
+            replacement = str(Path(folder) / "new.png")
+            cv.imwrite(replacement, np.full_like(full, (20, 240, 75)))
+            doc = dict(
+                backdrop=True,
+                output={},
+                ref=dict(path=path, layout=dict(end=2), fps=1, duration=1),
+                library=[dict(hash="new", path=replacement, photo=True, duration=0)],
+                clips=[
+                    dict(
+                        id=str(i),
+                        layer=i,
+                        poly=p,
+                        start=0,
+                        duration=3,
+                        fx=[],
+                        src="new" if i == 1 else "",
+                    )
+                    for i, p in enumerate(polys)
+                ],
+            )
+            source = render.Source
+            with patch.object(render, "Source", side_effect=lambda item: source(dict(item, photo=True))):
+                composer = render.Composer(doc, 200, 320)
+            try:
+                frame = composer.frame(0)
+                np.testing.assert_array_equal(frame[:160], full[:160])
+                np.testing.assert_array_equal(frame[210, 90], [20, 240, 75])
+                np.testing.assert_array_equal(composer.frame(2.5), full)
+            finally:
+                composer.close()
+
+    link = (
+        "https://www.tiktok.com/@_example.98_/video/1234567890123456789?is_from_webapp=1&sender_device=pc"
+    )
+    stream = "https://v16-webapp-prime.tiktok.com/video/test?key=a&sig=b"
+
+    def page(self, **overrides):
+        item = dict(id="1234567890123456789", desc="  Video  mẫu ", video=dict(playAddr=self.stream))
+        item.update(overrides)
+        scope = {"webapp.video-detail": {"itemInfo": {"itemStruct": item}}}
+        return (
+            '<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">'
+            + json.dumps({"__DEFAULT_SCOPE__": scope})
+            + "</script>"
+        )
+
+    def test_tiktok_page_and_stream_are_distinct(self):
+        self.assertTrue(media.valid(self.link))
+        self.assertTrue(media.valid("https://vt.tiktok.com/abc/"))
+        self.assertFalse(media.valid(self.link, True))
+        self.assertFalse(media.valid(self.stream))
+        self.assertEqual(media.tiktok_video(self.page(), self.link), ([self.stream], "Video mẫu"))
+        for html in (
+            "<html>Login</html>",
+            self.page(privateItem=True),
+            self.page(id="123"),
+            self.page(video={"playAddr": "https://v16.tiktok.com.example.org/test"}),
+        ):
+            with self.assertRaisesRegex(ValueError, "TikTok"):
+                media.tiktok_video(html, self.link)
+        for link in (
+            "http://vt.tiktok.com/x",
+            "https://www.tiktok.com.evil.org/x",
+            "https://tiktok.com@localhost/",
+        ):
+            self.assertFalse(media.valid(link))
+
+    def test_failed_download_leaves_no_reference(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.object(media, "directory", return_value=Path(temp)),
+        ):
+            for content_type, body in (("text/html", b"login"), ("video/mp4", b"not a video")):
+                response = BytesIO(body)
+                response.headers = Message()
+                response.headers["Content-Type"] = content_type
+                with patch.object(media, "get", return_value=response), redirect_stdout(StringIO()):
+                    with self.assertRaises(media.InvalidVideo):
+                        media.save_video(self.stream)
+                self.assertFalse(list((Path(temp) / "References").iterdir()))
+
+    def test_timed_effects_and_centered_zoom(self):
+        rows = [
+            dict(
+                t=i / 30,
+                sharp=350,
+                contrast=48,
+                chroma=1,
+                color=[90] * 3,
+                sampled=True,
+                flow=[0, 0, -0.003, 0, 1],
+            )
+            for i in range(30)
+        ]
+        rows[6]["color"] = [245] * 3
+        rows[15]["sharp"] = 8
+        rows[23]["color"] = [5] * 3
+        scene = analysis.summarize(rows, 1)
+        self.assertEqual(scene["movement"], ["zoom"])
+        self.assertGreater(scene["keys"][0]["zoom"], 0.08)
+        self.assertEqual(scene["keys"][-1]["zoom"], 0)
+        fx = {f["id"]: f for f in scene["signals"]}
+        self.assertEqual(set(fx), {"mono", "flash", "gaussian", "black"})
+        for kind, frame in (("flash", 6), ("gaussian", 15), ("black", 23)):
+            self.assertGreater(effects.curve(fx[kind], frame / 30), 0.6)
+            self.assertEqual(effects.curve(fx[kind], 0), 0)
+        frame = np.full((64, 64, 3), [100, 60, 45], np.uint8)
+        base = effects.apply(frame, scene["signals"], 0, {})
+        self.assertEqual(int(np.ptp(base[0, 0])), 0)
+        self.assertGreater(effects.apply(frame, scene["signals"], 0.2, {}).mean(), base.mean() + 100)
+
+    def test_flash_is_not_a_cut(self):
+        g = np.arange(192, dtype=np.uint8).reshape(16, 12)
+        rows = [dict(color=[80] * 3, layout=analysis.signature(g)) for _ in range(30)]
+        rows[15]["layout"] = analysis.signature(np.full_like(g, 255))
+        self.assertTrue(analysis.same_shot(rows, 15, 30))
+        for r in rows[15:]:
+            r["layout"] = analysis.signature(255 - g)
+        self.assertFalse(analysis.same_shot(rows, 15, 30))
 
 
 class Engine(unittest.TestCase):
@@ -114,7 +254,8 @@ class Engine(unittest.TestCase):
                 self.assertGreater(cv.absdiff(a, b).sum(), 0)
         shaders.enabled = True
         self.assertAlmostEqual(
-            effects.curve(dict(start=0, end=1, strength=1, keys=[[0, 0], [1, 1]], ease="smooth"), 0.5), 0.5
+            effects.curve(dict(start=0, end=1, strength=1, keys=[[0, 0], [1, 1]], ease="smooth"), 0.5),
+            0.5,
         )
 
     def test_06_gpu(self):
@@ -249,7 +390,9 @@ class Engine(unittest.TestCase):
             )
         doc["library"].reverse()
         result = analysis.match(doc)
-        self.assertEqual([c["src"] for c in result["clips"]], [m["hash"] for m in reversed(doc["library"])])
+        self.assertEqual(
+            [c["src"] for c in result["clips"]], [m["hash"] for m in reversed(doc["library"])]
+        )
         doc["ref"] = {k: v for k, v in doc["ref"].items() if k != "samples"}
         store.store("project", doc)
 
@@ -299,7 +442,9 @@ class Engine(unittest.TestCase):
         alpha = base64.b64encode(cv.imencode(".png", mask)[1]).decode()
         doc["titles"] = [
             dict(start=0.2, end=0.4, region=[0, 0, 0.5, 0.25], color="#ff0000", alpha=alpha),
-            dict(start=0.4, end=0.8, region=[0, 0.5, 1, 1], color="#ffffff", font="serif", text="Tháng năm"),
+            dict(
+                start=0.4, end=0.8, region=[0, 0.5, 1, 1], color="#ffffff", font="serif", text="Tháng năm"
+            ),
         ]
         analysis.match(doc)
         composer = render.Composer(doc, 320, 480)
