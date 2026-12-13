@@ -173,8 +173,16 @@ def check():
         raise InterruptedError("Cancelled")
 
 
+_output_lock = threading.Lock()
+
+
+def write_line(line):
+    with _output_lock:
+        print(line, flush=True)
+
+
 def emit(obj):
-    print(json.dumps(obj, ensure_ascii=True, allow_nan=False, separators=(",", ":")), flush=True)
+    write_line(json.dumps(obj, ensure_ascii=True, allow_nan=False, separators=(",", ":")))
 
 
 def progress(stage, done=0, total=0):

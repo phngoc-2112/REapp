@@ -4,6 +4,8 @@ import sys
 import threading
 import traceback
 
+import online_music
+import music_clips
 import pipeline
 import providers
 import store
@@ -15,8 +17,24 @@ def catalog():
 
 def dispatch(m):
     cmd = m["cmd"]
+    if cmd == "musicPrepare":
+        return music_clips.prepare(m["source"], m["key"], m.get("consent"))
+    if cmd == "musicRelease":
+        return music_clips.release(m["token"])
+    if cmd in ("musicExcerpt", "musicInsert"):
+        return music_clips.excerpt(
+            m["token"], m["start"], m["length"], cmd == "musicInsert", m.get("confirmed")
+        )
+    if cmd == "musicCatalog":
+        return online_music.catalog(m["source"], m.get("refresh", False))
+    if cmd == "musicLink":
+        return online_music.open_link(m["source"], m.get("key"))
+    if cmd == "musicSample":
+        return online_music.sample(m["key"])
+    if cmd == "musicImport":
+        return music_clips.full_song(m["key"], m.get("confirmed"))
     if cmd == "init":
-        print("CACHE " + str(store.directory("Cache")), flush=True)
+        store.write_line("CACHE " + str(store.directory("Cache")))
         return dict(settings=store.public(), catalog=catalog(), cache=store.trim())
     if cmd == "list":
         return catalog()
@@ -29,7 +47,7 @@ def dispatch(m):
         return catalog()
     if cmd == "settings":
         result = store.settings(m["values"])
-        print("CACHE " + str(store.directory("Cache")), flush=True)
+        store.write_line("CACHE " + str(store.directory("Cache")))
         return result
     if cmd == "clear":
         return store.trim(True)
@@ -43,11 +61,13 @@ def dispatch(m):
 
 
 jobs = queue.Queue()
+browsing = queue.Queue()
 
 
-def worker():
-    while (m := jobs.get()) is not None:
-        store.cancelled.clear()
+def worker(inbox):
+    while (m := inbox.get()) is not None:
+        if inbox is jobs:
+            store.cancelled.clear()
         try:
             store.emit({"id": m["id"], "result": dispatch(m)})
         except Exception as ex:
@@ -66,15 +86,26 @@ def worker():
 
 
 if __name__ == "__main__":
-    thread = threading.Thread(target=worker, daemon=True)
+    # A slow music source must not hold up project autosave or local editing.
+    threading.Thread(target=worker, args=(browsing,), daemon=True).start()
+    thread = threading.Thread(target=worker, args=(jobs,), daemon=True)
     thread.start()
     for line in sys.stdin:
         m = json.loads(line)
         if m["cmd"] == "cancel":
             store.cancelled.set()
             store.emit({"id": m["id"], "result": True})
+        elif m["cmd"] in (
+            "musicCatalog",
+            "musicSample",
+            "musicPrepare",
+            "musicRelease",
+            "musicExcerpt",
+        ):
+            browsing.put(m)
         else:
             jobs.put(m)
     store.cancelled.set()
+    browsing.put(None)
     jobs.put(None)
     thread.join(1)
