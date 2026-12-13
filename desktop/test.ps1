@@ -4,6 +4,8 @@ $app=(Resolve-Path '..\REEDIT-AI').Path
 $env:REEDIT_HOME=Join-Path $app 'Verification'
 $env:TEMP=Join-Path $PSScriptRoot '.tools'
 $env:TMP=$env:TEMP
+& "$app\runtime\python.exe" -B -X utf8 .\tests\test_online_music.py
+if($LASTEXITCODE){throw 'Online music tests failed'}
 & "$app\runtime\python.exe" -B -X utf8 .\tests\test_desktop.py
 if($LASTEXITCODE){throw 'Engine tests failed'}
 $env:REEDIT_VERIFY_HOME='1'
