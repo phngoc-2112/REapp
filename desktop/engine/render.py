@@ -5,6 +5,7 @@ import uuid
 import cv2 as cv
 import numpy as np
 import lettering
+from music_clips import memory_audio
 import shaders
 from effects import apply, blend, clamp, mix, typography, warp
 from media import FF, execute, jpg, proc, read_image
@@ -317,7 +318,21 @@ def still(doc, t):
         composer.close()
 
 
+def mux_session_audio(video, output, payload, seconds, filters):
+    # The frame encoder owns stdin. Copy its video stream and feed audio through
+    # stdin in a second pass, so FFmpeg never needs a separate audio file.
+    samples = max(1, round(min(1800, seconds) * 44100))
+    execute([
+        FF, "-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file", "-i", video,
+        "-f", "mp3", "-protocol_whitelist", "pipe", "-i", "pipe:0",
+        "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+        "-af", f"aresample=44100,aloop=loop=-1:size={samples},asetpts=N/SR/TB,{filters}",
+        "-movflags", "+faststart", "-t", str(seconds), output,
+    ], payload=payload)
+
+
 def encode(doc, preview=False):
+    payload = memory_audio(doc.get("music"))
     opt = doc["output"]
     w, h, fps = params(doc, preview)
     codec = "h264" if preview or opt["codec"] == "h264" else "hevc"
@@ -326,6 +341,7 @@ def encode(doc, preview=False):
     name = ("re-preview-" if preview else "REEDIT-") + uuid.uuid4().hex[:12] + ".mp4"
     out = folder / name
     tmp = folder / ("work-" + uuid.uuid4().hex + ".mp4")
+    muxed = tmp.with_suffix(".mux.mp4")
     try:
         for encoder in ([enc] if enc else []) + ["libx264" if codec == "h264" else "libx265"]:
             composer = Composer(doc, w, h)
@@ -355,6 +371,7 @@ def encode(doc, preview=False):
                 af = "volume=" + str(clamp(doc.get("volume", 1), 0, 2))
                 if fade:
                     af += f",afade=t=in:d={fade},afade=t=out:st={composer.duration - fade}:d={fade}"
+            if audio and payload is None:
                 args += [
                     "-stream_loop",
                     "-1",
@@ -405,7 +422,11 @@ def encode(doc, preview=False):
                             pass
                     if child.returncode:
                         raise BrokenPipeError()
-                    tmp.replace(out)
+                    if payload is not None:
+                        mux_session_audio(tmp, muxed, payload, total / fps, af)
+                        muxed.replace(out)
+                    else:
+                        tmp.replace(out)
                     progress(encoder, total, total)
                     return dict(
                         path=str(out), file=name, encoder=encoder, w=w, h=h, fps=fps, seconds=total / fps
@@ -427,3 +448,4 @@ def encode(doc, preview=False):
                             pass
     finally:
         tmp.unlink(missing_ok=True)
+        muxed.unlink(missing_ok=True)

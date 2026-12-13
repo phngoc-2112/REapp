@@ -8,6 +8,7 @@ import effects
 import lettering
 import layout
 import media
+import music_clips
 import numpy as np
 import projects
 import providers
@@ -83,6 +84,12 @@ def dispatch(m):
             raise ValueError("No UTF-8 SubRip cues")
         return rows
     if cmd == "restore":
+        if (doc.get("song") or {}).get("temporary"):
+            try:
+                music_clips.memory_audio(doc.get("music"))
+            except ValueError:
+                doc["song"]["expired"] = True
+                doc["preview"] = None
         cached = store.directory("Cache")
         ref = doc["ref"]
         if ref.get("path") and not ref.get("layout") and not any(c.get("poly") for c in doc["clips"]):
