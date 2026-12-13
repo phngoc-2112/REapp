@@ -32,3 +32,21 @@ Trong ví dụ này, video dài 14 giây và có **5 ô ảnh**. Bấm số ô t
 | --- | --- |
 | ![Căn lại ảnh đầu tiên trong bố cục năm ô ở mức thu phóng 125%](docs/screenshots/crop.png) | ![Khoanh vùng chữ trên video và xem phần nét trắng đã tách](docs/screenshots/lettering.png) |
 | Chọn ô, kéo ảnh để căn lại và lăn chuột để thu phóng. Bấm **Áp dụng** khi đã vừa khung. | Trong **Media**, chọn **Giữ chữ mẫu**. Khoanh vùng chữ rồi chọn **Giữ nét gốc** hoặc **Sửa nội dung**. |
+
+## Chỉnh clip trên timeline
+
+Kéo khối để đổi thời điểm xuất hiện, kéo mép phải để đổi thời lượng. Cuộn xuống hàng **A1** để xem sóng âm và các mốc nhịp. Nhấn **Phím cách** để phát hoặc dừng.
+
+![Timeline với con trỏ ở giây 3,2 cùng các hàng video, hiệu ứng, chữ, keyframe và âm thanh](docs/screenshots/timeline.png)
+
+Chọn một clip để mở bảng chỉnh sửa bên phải. Các thay đổi dưới đây chỉ áp dụng cho clip đang chọn.
+
+| Thời gian và lớp | Tốc độ và thời gian | Màu và mặt nạ |
+| --- | --- | --- |
+| ![Mốc bắt đầu, thời lượng, lớp và kiểu chuyển cảnh](docs/screenshots/layers.png) | ![Tốc độ đầu và cuối, đảo ngược, đóng băng và lặp](docs/screenshots/speed.png) | ![Khớp màu, độ sáng, độ đục và mặt nạ](docs/screenshots/color.png) |
+| Xếp lớp và chọn chuyển cảnh. | Tăng tốc dần, đảo chiều hoặc giữ một khung hình. | Chỉnh độ sáng và làm mềm mép vùng ảnh. |
+
+| Chữ và chuyển động | Keyframes | Thông số hiệu ứng |
+| --- | --- | --- |
+| ![Lớp chữ Tháng Năm với phông, màu, cỡ chữ và thời gian hiển thị](docs/screenshots/caption.png) | ![Keyframe với độ phóng, vị trí và góc xoay](docs/screenshots/keyframes.png) | ![Hiệu ứng Bloom với cường độ và hai mốc chuyển động](docs/screenshots/fx-edit.png) |
+| Đặt vị trí và thời gian hiển thị chữ. | Đặt con trỏ ở mốc cần chỉnh rồi thêm keyframe. | Chỉnh cường độ và thời điểm bắt đầu, kết thúc của từng hiệu ứng. |
