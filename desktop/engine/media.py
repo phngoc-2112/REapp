@@ -27,8 +27,8 @@ def proc(args, **kw):
     return sp.Popen([str(a) for a in args], creationflags=sp.CREATE_NO_WINDOW, **kw)
 
 
-def execute(args, timeout=180):
-    child = proc(args, stdout=sp.PIPE, stderr=sp.PIPE)
+def execute(args, timeout=180, payload=None):
+    child = proc(args, stdin=sp.PIPE if payload is not None else None, stdout=sp.PIPE, stderr=sp.PIPE)
     start = time.monotonic()
     try:
         while True:
@@ -36,9 +36,10 @@ def execute(args, timeout=180):
             if time.monotonic() - start > timeout:
                 raise TimeoutError("Media timeout")
             try:
-                out, err = child.communicate(timeout=0.25)
+                out, err = child.communicate(input=payload, timeout=0.25)
                 break
             except sp.TimeoutExpired:
+                payload = None
                 continue
         if child.returncode:
             raise ValueError(err.decode("utf8", "replace")[-350:] or "Cannot decode media")
@@ -181,8 +182,12 @@ def proxy(info):
 
 
 def sound(path):
-    # 10 ms hops. Spectral flux peaks drive tempo voting and beat phase.
     data = ff("-i", path, "-vn", "-ar", "16000", "-ac", "1", "-f", "f32le", "pipe:1")
+    return sound_features(data)
+
+
+def sound_features(data):
+    # 10 ms hops. Spectral flux peaks drive tempo voting and beat phase.
     y = np.frombuffer(data, np.float32)
     if len(y) < 1024:
         return dict(wave=[], bpm=None, beats=[], onsets=[])
@@ -374,7 +379,7 @@ def get(url, media=False, cookies=None):
     return net.build_opener(*handlers).open(net.Request(url, headers=headers), timeout=30)
 
 
-def tiktok_video(text, page):
+def tiktok_item(text, page):
     match = re.search(
         r"""<script[^>]*\bid=["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'][^>]*>(.*?)</script>""",
         text,
@@ -383,10 +388,18 @@ def tiktok_video(text, page):
     try:
         scope = json.loads(match[1])["__DEFAULT_SCOPE__"]["webapp.video-detail"]
         item = scope["itemInfo"]["itemStruct"]
-        video = item["video"]
         expected = re.search(r"/video/(\d+)", urlsplit(page).path)
-        if item.get("privateItem") or (expected and str(item.get("id")) != expected[1]):
+        if item.get("privateItem") or item.get("secret") or (expected and str(item.get("id")) != expected[1]):
             raise ValueError(TIKTOK_ERROR)
+        return item
+    except (KeyError, TypeError, AttributeError, json.JSONDecodeError) as exc:
+        raise ValueError(TIKTOK_ERROR) from exc
+
+
+def tiktok_video(text, page):
+    item = tiktok_item(text, page)
+    try:
+        video = item["video"]
         urls = [video.get("playAddr"), video.get("downloadAddr")]
         for variant in video.get("bitrateInfo") or []:
             urls.extend(variant.get("PlayAddr", {}).get("UrlList") or [])
