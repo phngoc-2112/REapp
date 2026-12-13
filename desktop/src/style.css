@@ -991,6 +991,123 @@ details[open] > summary:after {
   padding: 15px 22px;
   border-bottom: 1px solid var(--line);
 }
+.onlineMusic {
+  display: flex;
+  flex-direction: column;
+  height: min(630px, calc(88vh - 70px));
+  gap: 10px;
+  padding: 16px 20px 8px;
+}
+.musicTabs, .musicTools, .musicMeta, .musicRow, .musicFooter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.musicTabs {
+  padding: 4px;
+  gap: 3px;
+  background: #111319;
+  border-radius: 10px;
+}
+.musicTabs button {
+  flex: 1;
+  background: transparent;
+  color: #acb1be;
+}
+.musicTabs button[aria-pressed='true'] {
+  opacity: 1;
+  background: #2b3931;
+  color: var(--lime);
+}
+.musicTools label {
+  flex: 1;
+  position: relative;
+}
+.musicTools label svg {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: var(--dim);
+}
+.musicTools input[type='search'], .musicTools input[type='text'] {
+  padding-left: 33px;
+  width: 100%;
+}
+.musicMeta strong { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musicMeta small { flex-shrink: 0; }
+.musicChips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.musicChips button { padding: 5px 10px; font-size: 11px; }
+.musicChips svg.lucide { width: 12px; height: 12px; }
+.tikAudio { flex: 1; }
+.tikAudio section { display: grid; gap: 12px; padding: 16px 3px; }
+.tikAudio section + section { border-top: 1px solid var(--line); }
+.tikAudio section:first-child { padding-top: 6px; }
+.tikNote { display: flex; align-items: center; gap: 8px; color: var(--mint); font-size: 12px; }
+.tikAudio .musicTools button { min-height: 36px; }
+.musicCut { display: grid; gap: 16px; padding: 2px 8px 12px; }
+.musicCut .quiet { justify-self: start; }
+.musicCut .musicTools { justify-content: space-between; }
+.musicCut input[type=range], .musicCut audio { width: 100%; accent-color: var(--lime); }
+.musicCut .musicEmpty { display: flex; justify-content: center; gap: 8px; }
+.cutWave {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  height: 84px;
+  cursor: crosshair;
+  background: var(--bg);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cutWave i { flex: 1; background: #758592; }
+.cutWave span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-inline: 2px solid var(--lime);
+  background: #b6f77c38;
+}
+@media (max-height: 730px) {
+  .onlineMusic { gap: 6px; padding-top: 6px; }
+  .tikAudio section { padding: 10px 3px; gap: 7px; }
+}
+.onlineMusic p[role] { color: #ffc08f; font-size: 12px; }
+.musicResults {
+  border-block: 1px solid #343843;
+  flex: 1;
+  scrollbar-gutter: stable;
+}
+.musicRow {
+  padding: 10px 4px 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.musicRow > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.musicRow small { display: block; }
+.musicRow button, .musicFooter button { color: var(--mint); }
+.musicListen {
+  flex: 0 0 34px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--lime);
+  font-weight: 650;
+}
+.musicListen { height: 34px; border-radius: 50%; }
+.musicEmpty { text-align: center; color: var(--dim); padding: 36px 0; }
+.musicFooter { justify-content: space-between; }
+.musicCredit {
+  background: #232a2b;
+  padding: 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.musicCredit p { color: var(--mint); margin: 5px 0; }
 .cropDialog {
   margin: auto;
   width: min(1060px, 94vw);

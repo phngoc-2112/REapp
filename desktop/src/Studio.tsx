@@ -19,6 +19,7 @@ import {
   ready,
 } from './editor';
 import { LayoutPicker } from './LayoutPicker';
+import { MusicLibrary } from './MusicLibrary';
 import { Timeline } from './Timeline';
 import { CropEditor } from './CropEditor';
 import { TitleEditor, TitleFields } from './TitleEditor';
@@ -306,6 +307,10 @@ export function Studio() {
   }, [notice]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (modal === 'music') {
+        if (e.key === 'Escape' && !busy.current) show('');
+        return;
+      }
       if (modal === 'crop' || modal === 'title' || modal === 'editTitle') {
         if (e.key === 'Escape' && modal === 'editTitle') show('');
         if ((e.target as Element).tagName === 'TEXTAREA') return;
@@ -388,7 +393,8 @@ export function Studio() {
       d = { ...d, id: uid(), name: d.name + ' · Copy' };
       await save(d);
     } else d = await api('restore', { doc: d });
-    reset(d);
+    reset(d, d.song?.expired ? 'music' : 'media');
+    if (d.song?.expired) say(t('Nhạc tạm đã hết hạn. Hãy chọn lại nhạc trước khi xuất.', 'Session audio expired. Choose music again before export.'));
   }
   async function draft() {
     const path = (await pick('project'))[0];
@@ -890,6 +896,10 @@ export function Studio() {
       case 'music':
         return (
           <>
+            <button className="wide lime" onClick={() => { stop(); show('music'); }}>
+              <Cloud />
+              {t('Kho nhạc online', 'Online music')}
+            </button>
             <button className="wide" onClick={() => run(music)}>
               <Plus />
               {t('Nhập âm thanh', 'Import audio')}
@@ -914,8 +924,19 @@ export function Studio() {
             {doc.music && (
               <button className="wide" onClick={() => change({ ...doc, music: '', song: null })}>
                 <X />
-                {nameOf(doc.music)}
+                {doc.song?.name || nameOf(doc.music)}
               </button>
+            )}
+            {doc.song?.temporary && <p className="hint">
+              {doc.song.expired ? t('Nhạc tạm đã hết hạn. Chọn lại hoặc gỡ nhạc để tiếp tục.', 'Session audio expired. Replace or remove it to continue.')
+              : t('Nhạc chỉ giữ trong RAM. Hãy xuất video trước khi thoát.', 'Music is in memory only. Export before exiting.')}
+            </p>}
+            {doc.song?.credit && (
+              <div className="musicCredit">
+                <b>{t('Ghi công khi đăng video', 'Credit when publishing')}</b>
+                <p>{doc.song.credit}</p>
+                <small>{t('Ghi thêm nếu bạn đã cắt, lặp hoặc sửa nhạc.', 'Mention any trimming, looping or edits.')}</small>
+              </div>
             )}
             {a.audio && !doc.music && (
               <Toggle
@@ -1556,6 +1577,17 @@ export function Studio() {
           cancel={() => show('')}
           apply={applyCrop}
         />
+      )}
+      {modal === 'music' && doc && (
+        <Dialog title={t('Kho nhạc online', 'Online music')} onClose={() => show('')}>
+          <MusicLibrary t={t} reference={doc.ref.audio ? doc.ref.path : undefined} onImport={(selection) => run(async () => {
+            const song = await api('key' in selection ? 'musicImport' : 'musicInsert', { ...selection, confirmed: true });
+            change({ ...doc, song, music: song.path });
+            show('');
+            say(t('Đã chọn nhạc. Bấm Dựng thử để nghe cùng video.', 'Music applied. Render a preview to listen.'));
+            await reload();
+          })} />
+        </Dialog>
       )}
       {modal === 'settings' && (
         <Dialog title={t('Cài đặt', 'Settings')} onClose={() => show('')}>
