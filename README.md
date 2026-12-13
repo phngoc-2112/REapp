@@ -72,3 +72,20 @@ Trong **Âm thanh**, bạn có thể dùng tiếng video mẫu, nhập tệp tr�
 Khi đăng video, sao chép thông tin ghi công từ mục **Âm thanh** vào phần mô tả và nêu các chỉnh sửa theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 </details>
+
+## Dựng thử và xuất MP4
+
+Sau mỗi lần chỉnh sửa, bấm **Dựng thử** để xem kết quả mới. Khi đã ưng ý, bấm **Xuất video**. Ví dụ dưới đây dùng khung dọc 9:16, H.264, 1080p và 30 FPS.
+
+| Xuất video | Hàng đợi |
+| --- | --- |
+| ![Hộp thoại xuất MP4 với các thiết lập cho Story, Reels và TikTok](docs/screenshots/export.png) | ![Một bản dựng 1080p đang chờ xuất](docs/screenshots/queue.png) |
+| Chọn cấu hình có sẵn hoặc tự chỉnh tỷ lệ, codec và bitrate. Bấm **Xuất ngay** để tạo một video. | Bấm **Xếp hàng** cho từng bản dựng, sau đó mở **Hàng đợi** và chọn **Xuất hàng đợi**. |
+
+## Cài đặt AI
+
+Dựng và xuất video trên máy không cần khóa API. Để dùng **Vision AI** hoặc **AI Match**, mở **Cài đặt**, chọn nhà cung cấp, nhập khóa và tên model rồi bấm **Lưu & sử dụng**. Ứng dụng hỏi trước khi gửi ảnh để phân tích hoặc ghép bằng AI.
+
+![Cài đặt nhà cung cấp AI với các ô Base URL, API key và Model](docs/screenshots/preferences.png)
+
+Xem [hướng dẫn cho Windows](desktop/README.md) để biết cách đổi nơi lưu dự án, quản lý bộ nhớ đệm và kiểm tra các giới hạn của bản dựng.
