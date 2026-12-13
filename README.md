@@ -50,3 +50,25 @@ Chọn một clip để mở bảng chỉnh sửa bên phải. Các thay đổi 
 | --- | --- | --- |
 | ![Lớp chữ Tháng Năm với phông, màu, cỡ chữ và thời gian hiển thị](docs/screenshots/caption.png) | ![Keyframe với độ phóng, vị trí và góc xoay](docs/screenshots/keyframes.png) | ![Hiệu ứng Bloom với cường độ và hai mốc chuyển động](docs/screenshots/fx-edit.png) |
 | Đặt vị trí và thời gian hiển thị chữ. | Đặt con trỏ ở mốc cần chỉnh rồi thêm keyframe. | Chỉnh cường độ và thời điểm bắt đầu, kết thúc của từng hiệu ứng. |
+
+## Chèn nhạc và phụ đề
+
+Trong **Âm thanh**, bạn có thể dùng tiếng video mẫu, nhập tệp trên máy hoặc mở **Kho nhạc online**. Nếu dùng TikTok, dán link video công khai có bật tải và chỉ dùng âm thanh bạn có quyền sử dụng. Đoạn trích có thể chứa cả lời thoại và tiếng nền.
+
+| Âm thanh | Nguồn TikTok | Chọn highlight |
+| --- | --- | --- |
+| ![Bảng âm thanh với nhập SRT, âm lượng, fade và căn theo nhịp](docs/screenshots/audio.png) | ![Ô dán link TikTok và các lựa chọn dùng video mẫu hoặc tệp có sẵn](docs/screenshots/tiktok.png) | ![Đoạn 15 giây được chọn từ giây 25,5 đến 40,5 trên sóng âm](docs/screenshots/highlight.png) |
+| Nhập phụ đề SRT, chỉnh âm lượng và căn theo nhịp. | Bấm **Chọn đoạn** để đọc video vào RAM sau khi xác nhận. | Chọn 15, 30 hoặc 60 giây, kéo đến đoạn muốn nghe rồi bấm **Chèn đoạn này**. |
+
+**Xuất video trước khi thoát.** Nhạc chèn từ kho chỉ được giữ trong RAM trong phiên hiện tại. Nếu mở lại dự án ở phiên khác, bạn cần chọn lại nhạc. Video MP4 đã xuất vẫn có âm thanh.
+
+<details>
+<summary>Xem hai danh mục nhạc có thể dùng khi ghi công tác giả</summary>
+
+| Nhạc Việt | Quốc tế |
+| --- | --- |
+| ![Danh mục nhạc Việt của Linh Hương Linux với nút chọn highlight từng bài](docs/screenshots/vietnam.png) | ![Danh mục Incompetech của Kevin MacLeod với lựa chọn nghe thử, chọn đoạn hoặc dùng cả bài](docs/screenshots/international.png) |
+
+Khi đăng video, sao chép thông tin ghi công từ mục **Âm thanh** vào phần mô tả và nêu các chỉnh sửa theo [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+</details>
